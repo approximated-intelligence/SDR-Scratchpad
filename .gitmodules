@@ -1,0 +1,4 @@
+
+[submodule "Notebooks"]
+	path = Notebooks
+	url = https://github.com/approximated-intelligence/SDR-Notebooks
