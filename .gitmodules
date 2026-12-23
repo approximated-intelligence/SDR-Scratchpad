@@ -1,3 +1,6 @@
+[submodule "third_party/jlcpcb-parts-database"]
+	path = third_party/jlcpcb-parts-database
+	url = https://github.com/cdfer/jlcpcb-parts-database
 
 [submodule "Notebooks"]
 	path = Notebooks
