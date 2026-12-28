@@ -1,5 +1,6 @@
 from netlist_lang import Chain, Domain, Macro
-from parts import CAP_10U_0805, FB_100R_100M_0603, global_
+from parts.passives import CAP_10U_0805, FB_100R_100M_0603
+from parts.supplies import global_
 
 __doc__ = "AUX5 on plain 5 V USB: VBUS_PROT through ferrite FB1 with 10uF, for the quiet LDO input and the gate driver."
 FB1 = FB_100R_100M_0603("VBUS_PROT - FB1 50-100R @100MHz - AUX5")

@@ -1,13 +1,8 @@
-from netlist_lang import Chain, Domain, Junction, Macro, Port, description
-from parts import (
-    CAP_1U_0402,
-    CAP_10U_0603,
-    CONN_HDR_1X06_2_54,
-    CONN_JACK_3_5_SJ43516,
-    RES_1K_0402,
-    RES_2K2_0402,
-    global_,
-)
+from netlist_lang import Chain, Domain, Junction, Macro, Port, Rule, description
+from parts.conn_hdr_2x03_2_54 import CONN_HDR_2X03_2_54
+from parts.conn_jack_3_5_sj43516 import CONN_JACK_3_5_SJ43516
+from parts.passives import CAP_1U_0402, CAP_10U_0603, RES_1K_0402, RES_2K2_0402
+from parts.supplies import global_
 
 __doc__ = "TRRS headset jack with internal speaker on the switch contact and electret bias for the headset mic."
 TIP = Port("left headphone signal, jack tip")
@@ -46,7 +41,7 @@ mic2_to_adc = Chain("mic2 - C3 1uF - MIC2_ADC", mic2 - C3 - MIC2_ADC)
 
 
 @description("off-board audio header: speaker, mic, PTT")
-class J2(CONN_HDR_1X06_2_54):
+class J2(CONN_HDR_2X03_2_54):
     P1 = spk.silkscreen("SPK")
     P2 = global_.GND.silkscreen("GND")
     P3 = mic2.silkscreen("MIC")
@@ -57,6 +52,15 @@ class J2(CONN_HDR_1X06_2_54):
 
 audio_header = Macro(
     J2, domain=Domain.AUDIO, susceptible=(Domain.HF,), cluster="Audio_UI"
+)
+place_audio_header = Rule(
+    applies_to=(audio_header,),
+    edge="W",
+    south_of=J1,
+    attracted_to="NW",
+    weight=200.0,
+    rot=90,
+    priority=9,
 )
 mic_to_rail = Chain("mic - R1 2.2k - mic_bias", mic - R1 - mic_bias)
 mic_to_mic_adc = Chain("mic - C1 1uF - MIC_ADC", mic - C1 - MIC_ADC)

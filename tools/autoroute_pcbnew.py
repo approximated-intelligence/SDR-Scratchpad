@@ -309,7 +309,8 @@ def import_ses(
     """Imports routed SES, strips <0.01 mm degenerate stubs, and refills planes."""
     from ssot import fab_rules, load_design
 
-    _fr = fab_rules(load_design(design_path))
+    gf_data = load_design(design_path)
+    _fr = fab_rules(gf_data)
     shutil.copyfile(
         Path(out_pcb).with_suffix(".kicad_dru"),
         Path(pcb_path).with_suffix(".kicad_dru"),
@@ -339,6 +340,13 @@ def import_ses(
             if (trk.GetEnd() - vpos).EuclideanNorm() <= snap_tol:
                 trk.SetEnd(vpos)
     match_net_group_lengths(board, design_path)
+    from ground_fills import add_grid_stitching, add_outer_pours
+
+    poured = add_outer_pours(board, gf_data)
+    n_stitch = add_grid_stitching(board, gf_data)
+    print(
+        f"Ground fills: pours on {poured}, {n_stitch} grid stitching vias", flush=True
+    )
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     apply_jlcpcb_board_rules(board, _fr)
     pro_path = Path(out_pcb).with_suffix(".kicad_pro")

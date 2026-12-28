@@ -1,5 +1,7 @@
 from netlist_lang import Chain, Port, Role, description
-from parts import IC_TS3USB221, RES_1K_0402, global_
+from parts.ic_ts3usb221 import IC_TS3USB221
+from parts.passives import RES_1K_0402
+from parts.supplies import global_
 
 __doc__ = "TS3USB221 USB 2:1 mux (BLE / MCU). AUDIT: footprint should be the RSE UQFN-10 1.5x2.0."
 COM_DP = Port("USB D+ from the connector")

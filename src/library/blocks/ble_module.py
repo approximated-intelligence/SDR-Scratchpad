@@ -1,13 +1,8 @@
 from netlist_lang import Chain, Domain, Macro, Port, Role, Rule, description
-from parts import (
-    CAP_10U_0603,
-    CAP_100N_0402,
-    D_BAT54,
-    IC_BLE2U_C_ANT,
-    RES_0R_0402,
-    RES_1K_0402,
-    global_,
-)
+from parts.d_bat54 import D_BAT54
+from parts.ic_ble2u_c_ant import IC_BLE2U_C_ANT
+from parts.passives import CAP_10U_0603, CAP_100N_0402, RES_0R_0402, RES_1K_0402
+from parts.supplies import global_
 
 __doc__ = "BLE2U module with UART level/wired-AND parts. AUDIT: LCSC code C9900146207 invalid."
 MODE = Port("module mode select, from the MCU")

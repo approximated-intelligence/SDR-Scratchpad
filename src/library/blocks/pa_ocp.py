@@ -1,15 +1,15 @@
 from netlist_lang import Chain, Domain, Junction, Macro, Port, Role, description
-from parts import (
+from parts.ic_tlv3201aidbvr import IC_TLV3201AIDBVR
+from parts.passives import (
     CAP_1N_0402_C0G,
     CAP_100N_0402,
-    IC_TLV3201AIDBVR,
-    Q_2N7002,
     RES_0R05_2512,
     RES_2K7_0402,
     RES_100K_0402,
     RES_100R_0402,
-    global_,
 )
+from parts.q_2n7002 import Q_2N7002
+from parts.supplies import global_
 
 __doc__ = "Source shunt (in the RF hot loop) + comparator + gate kill FET."
 SENSE = Port("FET source, top of the current shunt")

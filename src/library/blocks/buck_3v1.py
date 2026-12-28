@@ -1,14 +1,14 @@
 from netlist_lang import Chain, Domain, Junction, Macro, Role, description
-from parts import (
+from parts.ic_tps62160dsgr import IC_TPS62160DSGR
+from parts.passives import (
     CAP_10U_0805,
     CAP_100N_0402,
-    IC_TPS62160DSGR,
     IND_2U2_4012,
     RES_34K8_0402,
     RES_100K_0402,
     TP_PAD_D1_5,
-    global_,
 )
+from parts.supplies import global_
 
 __doc__ = "TPS62160 3.1 V buck for RAIL from VBUS_PROT."
 fb = Junction("feedback divider tap: R1 from RAIL, R2 to GND")

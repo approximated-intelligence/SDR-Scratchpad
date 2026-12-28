@@ -1,5 +1,5 @@
 from netlist_lang import Chain, Domain, Macro, Port
-from parts import (
+from parts.passives import (
     CAP_10N_1206_C0G,
     CAP_47P_0805_C0G,
     CAP_180P_0805_C0G,
@@ -7,8 +7,8 @@ from parts import (
     CAP_TRIM_5_30P_JZ300,
     IND_120N_1812,
     IND_270N_1812,
-    global_,
 )
+from parts.supplies import global_
 
 __doc__ = "Class-E shunt tank (+trimmer), DC block and series L-L-C to 8 ohm."
 DRAIN = Port("PA switch node")

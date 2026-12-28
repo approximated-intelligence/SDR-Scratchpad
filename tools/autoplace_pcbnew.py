@@ -41,6 +41,7 @@ class SolverCfg(NamedTuple):
     grid_snap_weight: float
     smooth_min_eps_mm: float
     al_rho_scale: float
+    al_rho_progress: float
     al_diag_top_n: int
     al_cache_decimals: int
 
@@ -65,6 +66,7 @@ def load_solver_cfg(fp_spec: dict) -> SolverCfg:
         grid_snap_weight=float(star["grid_snap_weight"]),
         smooth_min_eps_mm=float(star["smooth_min_eps_mm"]),
         al_rho_scale=float(star["al_rho_scale"]),
+        al_rho_progress=float(star["al_rho_progress"]),
         al_diag_top_n=int(star["al_diag_top_n"]),
         al_cache_decimals=int(star["al_cache_decimals"]),
     )
@@ -140,6 +142,21 @@ def load_clearance_settings(fp_spec: dict) -> dict[str, float]:
         "silk_edge_mm": float(star["silk_edge_mm"]),
         "silk_legend_off_mm": float(fp_spec["board"]["fab_rules"]["hole_clearance_mm"])
         + float(star["silk_pad_mm"]),
+        "silk_ref_size_mm": float(star["silk_ref_size_mm"]),
+        "silk_ref_thick_mm": float(star["silk_ref_thick_mm"]),
+        "silk_legend_size_mm": float(star["silk_legend_size_mm"]),
+        "silk_legend_thick_mm": float(star["silk_legend_thick_mm"]),
+        "silk_small_size_mm": float(star["silk_small_size_mm"]),
+        "silk_small_thick_mm": float(star["silk_small_thick_mm"]),
+        "silk_char_w": float(star["silk_char_w"]),
+        "silk_char_h": float(star["silk_char_h"]),
+        "silk_legend_near_mm": float(star["silk_legend_near_mm"]),
+        "silk_legend_far_mm": float(star["silk_legend_far_mm"]),
+        "silk_legend_side_gain": float(star["silk_legend_side_gain"]),
+        "anchor_check_pad_mm": float(star["anchor_check_pad_mm"]),
+        "anchor_slot_pad_mm": float(star["anchor_slot_pad_mm"]),
+        "macro_commit_pad_mm": float(star["macro_commit_pad_mm"]),
+        "anchor_step_mm": float(star["anchor_step_mm"]),
     }
 
 
@@ -266,7 +283,7 @@ def measure_footprint(
             xs.extend((pcbnew.ToMM(b.GetLeft()), pcbnew.ToMM(b.GetRight())))
             ys.extend((pcbnew.ToMM(b.GetTop()), pcbnew.ToMM(b.GetBottom())))
     if not xs:
-        return (0.0, 0.0, 3.0, 3.0)
+        raise ValueError(f"{fp.GetReference()}: no pads and no courtyard to measure")
     min_x, max_x = (min(xs), max(xs))
     min_y, max_y = (min(ys), max(ys))
     halo = float(halo_mm)
@@ -324,10 +341,10 @@ def add_plane_stitching_vias(
             rb = rz.GetBoundingBox()
             blocked.append(
                 (
-                    pcbnew.ToMM(rb.GetLeft()) - 0.5,
-                    pcbnew.ToMM(rb.GetTop()) - 0.5,
-                    pcbnew.ToMM(rb.GetRight()) + 0.5,
-                    pcbnew.ToMM(rb.GetBottom()) + 0.5,
+                    pcbnew.ToMM(rb.GetLeft()) - float(perim["keepout_margin_mm"]),
+                    pcbnew.ToMM(rb.GetTop()) - float(perim["keepout_margin_mm"]),
+                    pcbnew.ToMM(rb.GetRight()) + float(perim["keepout_margin_mm"]),
+                    pcbnew.ToMM(rb.GetBottom()) + float(perim["keepout_margin_mm"]),
                 )
             )
     for comp in board.GetFootprints():
@@ -363,8 +380,8 @@ def add_plane_stitching_vias(
     ]
     inset, pitch = (float(perim["inset_mm"]), float(perim["pitch_mm"]))
     candidates = []
-    x = ctx.x0 + 6.5
-    while x <= ctx.x1 - 6.5:
+    x = ctx.x0 + float(perim["corner_clear_mm"])
+    while x <= ctx.x1 - float(perim["corner_clear_mm"]):
         candidates.extend(
             (
                 (round(x, 2), round(ctx.y0 + inset, 2)),
@@ -372,8 +389,8 @@ def add_plane_stitching_vias(
             )
         )
         x += pitch
-    y = ctx.y0 + 6.5
-    while y <= ctx.y1 - 6.5:
+    y = ctx.y0 + float(perim["corner_clear_mm"])
+    while y <= ctx.y1 - float(perim["corner_clear_mm"]):
         candidates.extend(
             (
                 (round(ctx.x0 + inset, 2), round(y, 2)),
@@ -566,8 +583,14 @@ def extract_net_edges(
                     net_refs[net].append(ref)
     edges: list[tuple[str, str, float]] = []
     for net, refs in net_refs.items():
-        if 2 <= len(refs) <= 8:
-            w = 190.0 if net in high_w_nets else 24.0 if len(refs) <= 3 else 1.5
+        if 2 <= len(refs) <= int(fp_spec["rules"]["*"]["net_max_parts"]):
+            w = (
+                float(fp_spec["rules"]["*"]["net_rule_weight"])
+                if net in high_w_nets
+                else float(fp_spec["rules"]["*"]["net_small_weight"])
+                if len(refs) <= int(fp_spec["rules"]["*"]["net_small_max_parts"])
+                else float(fp_spec["rules"]["*"]["net_large_weight"])
+            )
             for i, a in enumerate(refs):
                 for b in refs[i + 1 :]:
                     edges.append((a, b, w))
@@ -1182,6 +1205,7 @@ def solve_augmented_lagrangian(
         return (loss, grad.ravel())
 
     v_max = math.inf
+    v_seen = math.inf
     best_v = math.inf
     prev_v = math.inf
     stall_cnt = 0
@@ -1265,6 +1289,32 @@ def solve_augmented_lagrangian(
         stall_cnt = stall_cnt + 1 if abs(v_max - prev_v) <= scfg.al_tol_mm else 0
         prev_v = v_max
         if stall_cnt >= scfg.al_diag_top_n:
+            labels = [
+                f"{layer_refs[ia]} {dk} {(layer_refs[ib] if ib >= 0 else 'anchor')}"
+                for ia, ib, dk, _s, _a in ord_links
+            ]
+            labels += [
+                f"{layer_refs[ia]} min_mm {layer_refs[ib]}" for ia, ib, _d in min_p
+            ]
+            labels += [f"{layer_refs[ia]} min_mm anchor" for ia, _a, _d in min_a]
+            labels += [
+                f"{layer_refs[ia]} max_mm {layer_refs[ib]}" for ia, ib, _d in max_p
+            ]
+            labels += [f"{layer_refs[ia]} max_mm anchor" for ia, _a, _d in max_a]
+            top_r = [
+                f"{labels[k]}({g_now[k]:.3f})"
+                for k in np.argsort(-g_now)[: scfg.al_diag_top_n]
+                if g_now[k] > scfg.al_tol_mm
+            ]
+            top_p = [
+                f"{layer_refs[pair_i[k]]}<->{layer_refs[pair_j[k]]}({g_ov[k]:.3f})"
+                for k in np.argsort(-g_ov)[: scfg.al_diag_top_n]
+                if g_ov[k] > scfg.al_tol_mm
+            ]
+            print(
+                f"    [AL stall @{outer_i + 1}] rho={rho:.3g} rules: {', '.join(top_r)} | pairs: {', '.join(top_p)}",
+                flush=True,
+            )
             stall_cnt = 0
             _escape_al_saddle(
                 x_cur=x_cur,
@@ -1279,8 +1329,10 @@ def solve_augmented_lagrangian(
                 scfg=scfg,
                 rng=rng,
             )
-        rho = min(rho * scfg.al_rho_scale, scfg.al_rho_max)
-        rho_ov = min(rho_ov * scfg.al_rho_scale, scfg.al_rho_max)
+        if v_max > scfg.al_rho_progress * v_seen:
+            rho = min(rho * scfg.al_rho_scale, scfg.al_rho_max)
+            rho_ov = min(rho_ov * scfg.al_rho_scale, scfg.al_rho_max)
+        v_seen = v_max
         prog = (outer_i + 1) / max(scfg.al_max_outer, 1)
         grid_w = (
             scfg.grid_snap_weight * prog
@@ -1527,9 +1579,35 @@ def solve_slsqp_and_milp_layer(
         ctx.x1 - edge_min_mm,
         ctx.y1 - edge_min_mm,
     )
+    strip_boxes: list[tuple[float, float, float, float]] = []
     for st in strips:
         sd = str(st["strip_edge"]).strip().upper()
         dep = float(st["depth_mm"])
+        match st:
+            case {"end_inset_mm": e_in}:
+                e_in = float(e_in)
+                match sd:
+                    case "N" | "S":
+                        cy = ctx.y0 + dep * 0.5 if sd == "N" else ctx.y1 - dep * 0.5
+                        strip_boxes.append(
+                            (
+                                (ctx.x0 + ctx.x1) * 0.5,
+                                cy,
+                                ctx.x1 - ctx.x0 - 2.0 * e_in,
+                                dep,
+                            )
+                        )
+                    case _:
+                        cx = ctx.x0 + dep * 0.5 if sd == "W" else ctx.x1 - dep * 0.5
+                        strip_boxes.append(
+                            (
+                                cx,
+                                (ctx.y0 + ctx.y1) * 0.5,
+                                dep,
+                                ctx.y1 - ctx.y0 - 2.0 * e_in,
+                            )
+                        )
+                continue
         match sd:
             case "N":
                 sy0 = max(sy0, ctx.y0 + dep + ctx.aisle_mm)
@@ -1629,6 +1707,11 @@ def solve_slsqp_and_milp_layer(
             seen_fb.add(key)
             dedup_fb.append((lid, fx, fy, fw, fh))
     fixed_boxes = dedup_fb
+    fixed_boxes += [
+        (lid, bx, by, bw, bh)
+        for lid in fixed_by_layer
+        for bx, by, bw, bh in strip_boxes
+    ]
     x0 = solve_augmented_lagrangian(
         n=n,
         layer_refs=layer_refs,
@@ -1845,10 +1928,14 @@ def add_silkscreen_markings(
         silk = pcbnew.B_SilkS if is_bot else pcbnew.F_SilkS
         cx, cy = (pcbnew.ToMM(fp.GetPosition().x), pcbnew.ToMM(fp.GetPosition().y))
         placed = False
-        for sz_mm, thick_mm in ((0.65, 0.11), (0.5, 0.08), (_c["silk_edge_mm"], 0.08)):
+        for sz_mm, thick_mm in (
+            (_c["silk_ref_size_mm"], _c["silk_ref_thick_mm"]),
+            (_c["silk_small_size_mm"], _c["silk_small_thick_mm"]),
+            (_c["silk_edge_mm"], _c["silk_small_thick_mm"]),
+        ):
             if placed:
                 break
-            tw0, th0 = (len(ref) * sz_mm * 0.92, sz_mm * 1.45)
+            tw0, th0 = (len(ref) * sz_mm * _c["silk_char_w"], sz_mm * _c["silk_char_h"])
             for rot_deg, tw, th in ((0.0, tw0, th0), (90.0, th0, tw0)):
                 if placed:
                     break
@@ -1904,33 +1991,36 @@ def add_silkscreen_markings(
             side = -_c["silk_legend_off_mm"] if px >= hx else _c["silk_legend_off_mm"]
             leg_placed = False
             for sz_mm, thick_mm in (
-                (0.6, 0.1),
-                (0.5, 0.08),
-                (_c["silk_edge_mm"], 0.08),
+                (_c["silk_legend_size_mm"], _c["silk_legend_thick_mm"]),
+                (_c["silk_small_size_mm"], _c["silk_small_thick_mm"]),
+                (_c["silk_edge_mm"], _c["silk_small_thick_mm"]),
             ):
                 if leg_placed:
                     break
-                tw0, th0 = (len(lbl) * sz_mm * 0.92, sz_mm * 1.45)
+                tw0, th0 = (
+                    len(lbl) * sz_mm * _c["silk_char_w"],
+                    sz_mm * _c["silk_char_h"],
+                )
                 for rot_deg, tw, th in ((0.0, tw0, th0), (90.0, th0, tw0)):
                     if leg_placed:
                         break
                     offsets = (
                         (
-                            (0.0, 2.5),
-                            (0.0, -2.5),
+                            (0.0, _c["silk_legend_near_mm"]),
+                            (0.0, -_c["silk_legend_near_mm"]),
                             (side, 0.0),
                             (-side, 0.0),
-                            (0.0, 3.4),
-                            (0.0, -3.4),
-                            (side * 1.4, 0.0),
+                            (0.0, _c["silk_legend_far_mm"]),
+                            (0.0, -_c["silk_legend_far_mm"]),
+                            (side * _c["silk_legend_side_gain"], 0.0),
                             *spiral,
                         )
                         if rot_deg == 0.0
                         else (
                             (side, 0.0),
                             (-side, 0.0),
-                            (0.0, 2.5),
-                            (0.0, -2.5),
+                            (0.0, _c["silk_legend_near_mm"]),
+                            (0.0, -_c["silk_legend_near_mm"]),
                             *spiral,
                         )
                     )
@@ -2107,7 +2197,7 @@ def extract_floorplan_edges(
     leaves = {k for k, m in raw_m.items() if not any(p in raw_m for p in m["parts"])}
     fp = _load_fp_view(fp_path)
     out = [
-        (ra, rb, 180.0)
+        (ra, rb, float(fp["rules"]["*"]["max_mm_spring_weight"]))
         for ra, rdef in fp["rules"].items()
         if isinstance(rdef.get("max_mm"), dict)
         for rb in rdef["max_mm"]
@@ -2120,10 +2210,18 @@ def extract_floorplan_edges(
         ics = [r for r in parts if r in ic_set]
         if ics:
             hub = ics[0]
-            out.extend((hub, p, 85.0) for p in parts if p != hub)
+            out.extend(
+                (hub, p, float(fp["rules"]["*"]["macro_hub_weight"]))
+                for p in parts
+                if p != hub
+            )
         else:
             out.extend(
-                ((a, b, 36.0) for i, a in enumerate(parts) for b in parts[i + 1 :])
+                (
+                    (a, b, float(fp["rules"]["*"]["macro_pair_weight"]))
+                    for i, a in enumerate(parts)
+                    for b in parts[i + 1 :]
+                )
             )
     return out
 
@@ -2227,7 +2325,11 @@ def extract_force_fields(
     rep_out: dict[str, list[tuple[tuple[float, float], float]]] = {}
     for tgt, rdef in rules.items():
         refs = [r for r in macros.get(tgt, [tgt]) if r in valid_refs]
-        w = float(rdef["weight"]) if "weight" in rdef else 12.0
+        w = (
+            float(rdef["weight"])
+            if "weight" in rdef
+            else float(rules["*"]["rule_weight"])
+        )
         for key, dest in (("attracted_to", att_out), ("repelled_by", rep_out)):
             if key not in rdef:
                 continue
@@ -2320,7 +2422,15 @@ def main() -> None:
         if search_mm <= 0.0 or not any(
             (
                 overlaps(
-                    ax=mcx, ay=mcy, aw=mw, ah=mh, bx=ox, by=oy, bw=ow, bh=oh, pad=0.16
+                    ax=mcx,
+                    ay=mcy,
+                    aw=mw,
+                    ah=mh,
+                    bx=ox,
+                    by=oy,
+                    bw=ow,
+                    bh=oh,
+                    pad=_clr["anchor_check_pad_mm"],
                 )
                 for ox, oy, ow, oh in occ
             )
@@ -2329,12 +2439,12 @@ def main() -> None:
             continue
         best_pt: tuple[float, float] | None = None
         best_d2 = 1000000000.0
-        n_steps = round(search_mm / 0.5)
+        n_steps = round(search_mm / _clr["anchor_step_mm"])
         for dx_i in range(-n_steps, n_steps + 1):
             for dy_i in range(-n_steps, n_steps + 1):
                 cand_x, cand_y = (
-                    round(mcx + dx_i * 0.5, 2),
-                    round(mcy + dy_i * 0.5, 2),
+                    round(mcx + dx_i * _clr["anchor_step_mm"], 2),
+                    round(mcy + dy_i * _clr["anchor_step_mm"], 2),
                 )
                 if not (
                     ctx.x0 + _clr["edge_min_mm"] + mw * 0.5
@@ -2356,7 +2466,7 @@ def main() -> None:
                             by=oy,
                             bw=ow,
                             bh=oh,
-                            pad=0.18,
+                            pad=_clr["anchor_slot_pad_mm"],
                         )
                         for ox, oy, ow, oh in occ
                     )
@@ -2374,7 +2484,15 @@ def main() -> None:
         for i, (ra, ax, ay, aw, ah) in enumerate(items):
             for rb, bx, by, bw, bh in items[i + 1 :]:
                 if overlaps(
-                    ax=ax, ay=ay, aw=aw, ah=ah, bx=bx, by=by, bw=bw, bh=bh, pad=0.05
+                    ax=ax,
+                    ay=ay,
+                    aw=aw,
+                    ah=ah,
+                    bx=bx,
+                    by=by,
+                    bw=bw,
+                    bh=bh,
+                    pad=_clr["macro_commit_pad_mm"],
                 ):
                     raise RuntimeError(
                         f"Committed macro overlap on {lyr_id}: {ra}@({ax:.1f},{ay:.1f}) <-> {rb}@({bx:.1f},{by:.1f})"
@@ -2402,7 +2520,6 @@ def main() -> None:
     }
     fixed_by_layer = {
         lid: [(ox, oy, ow, oh) for _, ox, oy, ow, oh in placed[lid]]
-        + [(hx, hy, 4.4, 4.4) for hx, hy in ()]
         + [(ox, oy, ow, oh) for _, ox, oy, ow, oh in tht_keepouts]
         for lid in (pcbnew.B_Cu, pcbnew.F_Cu)
     }

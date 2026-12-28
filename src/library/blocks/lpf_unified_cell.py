@@ -1,5 +1,7 @@
 from netlist_lang import Chain, Domain, Junction, Macro, Port, Rule, description
-from parts import (
+from parts.conn_ufl import CONN_UFL
+from parts.d_smaj15a import D_SMAJ15A
+from parts.passives import (
     CAP_10N_1206_C0G,
     CAP_27P_0603_C0G,
     CAP_47P_0603_C0G,
@@ -7,16 +9,14 @@ from parts import (
     CAP_430P_0805_C0G,
     CAP_910P_0603_C0G,
     CAP_TRIM_5_30P_TZC3,
-    CONN_UFL,
-    D_SMAJ15A,
     IND_68N_1812,
     IND_270N_1812,
     JUMPER_0R_1812,
     RES_1M_0402,
     TP_INLINE_0_9X1_1,
     TP_PAD_D1_5,
-    global_,
 )
+from parts.supplies import global_
 
 __doc__ = "Unified-cell LPF: five series cells, each a part with a 0R jumper or a parallel LC, then DC block, TVS, U.FL"
 IN = Port("PA output from the T/R switch")

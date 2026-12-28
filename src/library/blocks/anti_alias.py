@@ -1,14 +1,14 @@
 from netlist_lang import Chain, Junction, Port, description
-from parts import (
+from parts.d_bat54 import D_BAT54
+from parts.passives import (
     CAP_1N8_0402_C0G,
     CAP_1N_0402_C0G,
     CAP_680P_0402_C0G,
-    D_BAT54,
     RES_11K3_0402,
     RES_100R_0402,
     TP_PAD_D1_5,
-    global_,
 )
+from parts.supplies import global_
 
 __doc__ = "Two-pole RC anti-alias filter with ADC kick-back RC and clamp"
 IN = Port("difference amp output")

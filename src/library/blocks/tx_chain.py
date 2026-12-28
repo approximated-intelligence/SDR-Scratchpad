@@ -1,6 +1,8 @@
 from netlist_lang import Domain, Macro, Port, SubBlock, description
 
-from blocks import class_e_pa, lpf_ja2gqp, tr_switch
+from blocks.class_e_pa import class_e_pa
+from blocks.lpf_ja2gqp import lpf_ja2gqp
+from blocks.tr_switch import tr_switch
 
 __doc__ = "Transmitter: Class-E PA -> T/R switch -> LPF -> antenna; RX tap from the T/R switch."
 CLK = Port("RF drive clock from the PLL")

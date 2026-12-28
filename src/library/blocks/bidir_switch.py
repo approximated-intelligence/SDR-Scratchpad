@@ -1,13 +1,8 @@
 from netlist_lang import Chain, Junction, Port, description
-from parts import (
-    CAP_1N_0402_C0G,
-    Q_IRLML6344,
-    Q_MMBT3906,
-    RES_4K7_0402,
-    RES_10K_0402,
-    RES_47K_0402,
-    global_,
-)
+from parts.passives import CAP_1N_0402_C0G, RES_4K7_0402, RES_10K_0402, RES_47K_0402
+from parts.q_irlml6344 import Q_IRLML6344
+from parts.q_mmbt3906 import Q_MMBT3906
+from parts.supplies import global_
 
 __doc__ = "MOSFET pair, gate floating with the RF. On: PNP pulls it to RAIL. Off: R3 ties it to the source."
 A = Port("one side of the bidirectional switch")

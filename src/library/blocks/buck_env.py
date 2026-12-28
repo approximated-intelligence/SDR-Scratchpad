@@ -1,17 +1,17 @@
 from netlist_lang import Chain, Domain, Junction, Macro, Port, Role, description
-from parts import (
+from parts.ic_74lvc1g04 import IC_74LVC1G04
+from parts.ic_tps62160dsgr import IC_TPS62160DSGR
+from parts.passives import (
     CAP_10U_0805,
     CAP_100N_0402,
-    IC_74LVC1G04,
-    IC_TPS62160DSGR,
     IND_2U2_0603,
     RES_1K_0402,
     RES_28K7_0402,
     RES_64K9_0402,
     RES_100K_0402,
     TP_PAD_D1_5,
-    global_,
 )
+from parts.supplies import global_
 
 __doc__ = "TPS62160 envelope buck producing VPA, PWM-controlled through an RC into FB (0.8 V)."
 PWM = Port("envelope PWM from the MCU, sets VPA")

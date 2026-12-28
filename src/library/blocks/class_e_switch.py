@@ -1,20 +1,22 @@
 from netlist_lang import Chain, Domain, Junction, Macro, Port, Role, Rule, description
-from parts import (
+from parts.d_bat54 import D_BAT54
+from parts.ic_sn74ahct1g125dckr import IC_SN74AHCT1G125DCKR
+from parts.passives import (
+    CAP_1N_0402_C0G,
     CAP_10U_0603,
     CAP_10U_0805,
     CAP_100N_0402,
-    D_BAT54,
-    IC_SN74AHCT1G125DCKR,
+    FB_100R_100M_0603,
     IND_2U2_0603,
     IND_10U_1812,
-    Q_EPC2037,
     RES_1K_0402,
     RES_10K_0402,
     RES_10R_0402,
     RES_100K_0402,
     TP_PAD_D1_5,
-    global_,
 )
+from parts.q_epc2037 import Q_EPC2037
+from parts.supplies import global_
 
 __doc__ = "EPC2037 switch, gate driver with filtered 5 V, drain feed choke + decoupling, drain detector."
 IN = Port("gate drive in, from the PLL clock CLK2")
@@ -28,9 +30,11 @@ R1 = RES_10R_0402("drv - R1 10R - GATE")
 C1 = CAP_100N_0402("AUX5 - L1 2.2uH >=1A <=50mR - gd_vcc - C1 100nF - GND")
 C2 = CAP_10U_0603("gd_vcc - C2 10uF - GND")
 L1 = IND_2U2_0603("AUX5 - L1 2.2uH >=1A <=50mR - gd_vcc - C1 100nF - GND")
-L2 = IND_10U_1812("VPA - L2 10uH RF choke - DRAIN")
-C3 = CAP_100N_0402("100nF decoupling on VPA")
-C4 = CAP_100N_0402("100nF decoupling on VPA")
+L2 = IND_10U_1812("VPA_RF - L2 10uH RF choke - DRAIN")
+FB1 = FB_100R_100M_0603("VPA - FB1 3A bead - VPA_RF")
+C7 = CAP_1N_0402_C0G("1nF C0G on VPA_RF at the choke")
+C3 = CAP_100N_0402("100nF decoupling on VPA_RF")
+C4 = CAP_100N_0402("100nF decoupling on VPA_RF")
 C5 = CAP_10U_0805("10uF bulk on VPA")
 C6 = CAP_10U_0805("10uF bulk on VPA")
 R2 = RES_10K_0402("VPA - R2 10k - DRAIN_DET")
@@ -68,9 +72,15 @@ aux5_to_gnd = Chain(
     global_.AUX5 - L1 - gd_vcc - C1 - global_.GND,
 )
 gd_vcc_to_gnd = Chain("gd_vcc - C2 10uF - GND", gd_vcc - C2 - global_.GND)
-vpa_to_drain = Chain("VPA - L2 10uH RF choke - DRAIN", global_.VPA - L2 - DRAIN)
-vpa_decoupling_c3 = Chain("100nF decoupling on VPA", global_.VPA - C3 - global_.GND)
-vpa_decoupling_c4 = Chain("100nF decoupling on VPA", global_.VPA - C4 - global_.GND)
+vpa_to_drain = Chain("VPA_RF - L2 10uH RF choke - DRAIN", global_.VPA_RF - L2 - DRAIN)
+vpa_decoupling_c3 = Chain(
+    "100nF decoupling on VPA_RF", global_.VPA_RF - C3 - global_.GND
+)
+vpa_decoupling_c4 = Chain(
+    "100nF decoupling on VPA_RF", global_.VPA_RF - C4 - global_.GND
+)
+vpa_to_vpa_rf = Chain("VPA - FB1 3A bead - VPA_RF", global_.VPA - FB1 - global_.VPA_RF)
+vpa_rf_c7 = Chain("1nF C0G on VPA_RF at the choke", global_.VPA_RF - C7 - global_.GND)
 vpa_bulk_c5 = Chain("10uF bulk on VPA", global_.VPA - C5 - global_.GND)
 vpa_bulk_c6 = Chain("10uF bulk on VPA", global_.VPA - C6 - global_.GND)
 vpa_to_drain_det = Chain("VPA - R2 10k - DRAIN_DET", global_.VPA - R2 - DRAIN_DET)
@@ -93,20 +103,22 @@ pa_stage = Macro(
     D1,
     TP1,
     R4,
+    FB1,
+    C7,
     domain=Domain.HF,
     emit=(Domain.HF,),
     susceptible=(Domain.SWITCHING, Domain.DIGITAL, Domain.UHF),
     cluster="RF_Analog",
 )
-place_l2 = Rule(applies_to=(L2,), max_mm={C4: 5.0, C3: 5.0})
+place_l2 = Rule(applies_to=(L2,), max_mm={C4: 5.0, C3: 5.0, C7: 3.0, FB1: 6.0})
 pa_drain_filter = Rule(
     type="supply_filter",
     pin=Q1.D,
-    from_rail="VPA",
+    from_rail="VPA_RF",
     series_prefix="L",
-    decaps=(C5, C3, C4, C6),
+    decaps=(C3, C4, C7),
     l_h=1e-05,
-    c_f=2.02e-05,
+    c_f=2.01e-07,
     min_atten_db=35.0,
     at_hz=1500000.0,
 )
@@ -122,3 +134,14 @@ gate_drv_filter = Rule(
     at_hz=1500000.0,
 )
 in_to_gnd = Chain("IN - R4 100k - GND", IN - R4 - global_.GND)
+pa_vhf_filter = Rule(
+    type="supply_filter",
+    pin=C7.P1,
+    from_rail="VPA",
+    series_prefix="FB",
+    decaps=(C3, C4, C7),
+    l_h=1.6e-07,
+    c_f=2.01e-07,
+    min_atten_db=35.0,
+    at_hz=50000000.0,
+)

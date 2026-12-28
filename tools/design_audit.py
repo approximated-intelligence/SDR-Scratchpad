@@ -203,6 +203,7 @@ DESIGNATOR_LIT_RE = re.compile(
 def check_handover_designator_ssot(boms: list[Path]) -> list[str]:
     """Checks board refs named in the [project].docs against all variant BOMs; LCSC table columns are skipped."""
     from markdown_it import MarkdownIt
+    from ssot import project_meta
 
     all_boms = sorted({*boms, *discover_designs()})
     valid_refs = {
@@ -212,7 +213,7 @@ def check_handover_designator_ssot(boms: list[Path]) -> list[str]:
         Path(d)
         for bp in all_boms
         if bp.exists()
-        for d in load_design(bp)["project"]["docs"]
+        for d in project_meta(load_design(bp))["docs"]
     }
     tok_re = re.compile(
         "(?<![A-Za-z0-9_.])((?:U|J|D|Q|R|L|X|Y|E|H|SW|TP|FB|LS)[0-9]{3,4}|C[0-9]{3})(?![A-Za-z0-9_.])"

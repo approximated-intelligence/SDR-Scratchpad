@@ -1,5 +1,7 @@
 from netlist_lang import Chain, Port, Role, description
-from parts import CAP_100N_0402, IC_MD_LRA371_H20, global_
+from parts.ic_md_lra371_h20 import IC_MD_LRA371_H20
+from parts.passives import CAP_100N_0402
+from parts.supplies import global_
 
 __doc__ = (
     "PDM MEMS mic (pins as in today's netlist: 1 DATA, 2 VDD, 3 CLK, 4 SELECT, 5 GND)."

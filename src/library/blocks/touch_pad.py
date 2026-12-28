@@ -1,5 +1,6 @@
 from netlist_lang import Chain, Port
-from parts import PAD_CAPTOUCH_11X9_5, RES_1M_0402, global_
+from parts.passives import PAD_CAPTOUCH_11X9_5, RES_1M_0402
+from parts.supplies import global_
 
 __doc__ = "Capacitive touch pad with 1M bleeder."
 SENSE = Port("touch pad, to the MCU touch input")

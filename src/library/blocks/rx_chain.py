@@ -1,6 +1,7 @@
 from netlist_lang import Domain, Macro, Port, Rule, SubBlock, description
 
-from blocks import iq_mixer, rx_match
+from blocks.iq_mixer import iq_mixer
+from blocks.rx_match import rx_match
 
 __doc__ = "Receiver: impedance transformer, then the I/Q mixer with its baseband chain"
 IN = Port("RX tap from the T/R switch")

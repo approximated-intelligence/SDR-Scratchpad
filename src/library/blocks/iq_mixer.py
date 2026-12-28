@@ -10,23 +10,23 @@ from netlist_lang import (
     description,
     silkscreen,
 )
-from parts import (
+from parts.ic_74cbtlv3253pgg import IC_74CBTLV3253PGG
+from parts.ic_opa2320aidr import IC_OPA2320AIDR
+from parts.passives import (
     CAP_1U_0603,
     CAP_2N2_0805_C0G,
     CAP_10U_0603,
     CAP_10U_0805,
     CAP_100N_0402,
     CAP_180P_0402_C0G,
-    IC_74CBTLV3253PGG,
-    IC_OPA2320AIDR,
     RES_50K_0402,
     RES_100K_0402,
     RES_301R_0402,
     TP_PAD_D1_5,
-    global_,
 )
+from parts.supplies import global_
 
-from blocks import anti_alias
+from blocks.anti_alias import anti_alias
 
 __doc__ = "Tayloe I/Q mixer: commutating switch, sampling caps, I and Q difference amps, anti-alias filters to the ADC"
 RF = Port("RF input after the impedance transformation")

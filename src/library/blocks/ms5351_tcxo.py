@@ -1,14 +1,18 @@
 from netlist_lang import Chain, Domain, Junction, Macro, Port, Role, Rule, description
-from parts import (
+from parts.ic_ms5351m import IC_MS5351M
+from parts.osc_tcxo_27m_3225 import OSC_TCXO_27M_3225
+from parts.passives import (
+    CAP_1U_0603,
+    CAP_10N_0402,
     CAP_10U_0603,
     CAP_10U_0805,
     CAP_100N_0402,
-    IC_MS5351M,
+    FB_600R_100M_0603,
     IND_10U_0603,
-    OSC_TCXO_27M_3225,
+    RES_22R_0402,
     TP_INLINE_0_9X1_1,
-    global_,
 )
+from parts.supplies import global_
 
 __doc__ = "MS5351M clock generator + 27 MHz TCXO (+-0.5 ppm); the PLL supply is filtered by L1, the TCXO runs from QUIET."
 CLK0 = Port("LO 0 degrees, to the mixer S0")
@@ -29,25 +33,37 @@ C6 = CAP_10U_0805("10uF bulk at X1 VDD")
 TP1 = TP_INLINE_0_9X1_1("test point on CLK2").silkscreen("CLK2 HI-Z")
 TP2 = TP_INLINE_0_9X1_1("test point on CLK0").silkscreen("LO_I HI-Z")
 TP3 = TP_INLINE_0_9X1_1("test point on CLK1").silkscreen("LO_Q HI-Z")
+vddo = Junction("MS5351M output-driver supply after the FB1 bead")
+tcxo_vdd = Junction("TCXO supply after the R5 22R")
+clk0_pin = Junction("MS5351M CLK0 pin, before the R2 damping resistor")
+clk1_pin = Junction("MS5351M CLK1 pin, before the R3 damping resistor")
+clk2_pin = Junction("MS5351M CLK2 pin, before the R4 damping resistor")
+R2 = RES_22R_0402("clk0_pin - R2 22R - CLK0")
+R3 = RES_22R_0402("clk1_pin - R3 22R - CLK1")
+R4 = RES_22R_0402("clk2_pin - R4 22R - CLK2")
+R5 = RES_22R_0402("QUIET - R5 22R - tcxo_vdd")
+FB1 = FB_600R_100M_0603("QUIET - FB1 600R - vddo")
+C7 = CAP_1U_0603("1uF at U1 VDDO")
+C8 = CAP_10N_0402("10nF at U1 VDDO")
 
 
 @description("MS5351M")
 class U1(IC_MS5351M):
     VDD = pll_vdd.pinout("VDD", Role.PWR)
-    VDDO = pll_vdd.pinout("VDDO", Role.PWR)
+    VDDO = vddo.pinout("VDDO", Role.PWR)
     SCL = SCL.pinout("SCL", Role.SIGNAL)
     SDA = SDA.pinout("SDA", Role.SIGNAL)
-    CLK2 = CLK2.pinout("CLK2", Role.SIGNAL)
+    CLK2 = clk2_pin.pinout("CLK2", Role.SIGNAL)
     GND = global_.GND.pinout("GND", Role.GND)
-    CLK1 = CLK1.pinout("CLK1", Role.SIGNAL)
-    CLK0 = CLK0.pinout("CLK0", Role.SIGNAL)
+    CLK1 = clk1_pin.pinout("CLK1", Role.SIGNAL)
+    CLK0 = clk0_pin.pinout("CLK0", Role.SIGNAL)
     XB = global_.NC
 
 
 @description("27MHz TCXO +-0.5ppm 1.68-3.63V")
 class X1(OSC_TCXO_27M_3225):
     GND = global_.GND
-    VDD = global_.QUIET
+    VDD = tcxo_vdd
 
 
 rail_to_gnd = Chain(
@@ -78,6 +94,13 @@ pll_clock = Macro(
     TP1,
     TP2,
     TP3,
+    R2,
+    R3,
+    R4,
+    R5,
+    FB1,
+    C7,
+    C8,
     domain=Domain.HF,
     susceptible=(Domain.SWITCHING, Domain.DIGITAL, Domain.UHF),
     cluster="RF_Analog",
@@ -96,3 +119,11 @@ pll_vdd_filter = Rule(
     min_atten_db=35.0,
     at_hz=1500000.0,
 )
+clk0_damping = Chain("clk0_pin - R2 22R - CLK0", clk0_pin - R2 - CLK0)
+clk1_damping = Chain("clk1_pin - R3 22R - CLK1", clk1_pin - R3 - CLK1)
+clk2_damping = Chain("clk2_pin - R4 22R - CLK2", clk2_pin - R4 - CLK2)
+tcxo_supply = Chain("QUIET - R5 22R - tcxo_vdd", global_.QUIET - R5 - tcxo_vdd)
+vddo_supply = Chain("QUIET - FB1 600R - vddo", global_.QUIET - FB1 - vddo)
+vddo_bulk = Chain("1uF at U1 VDDO", vddo - C7 - global_.GND)
+vddo_decoupling = Chain("10nF at U1 VDDO", vddo - C8 - global_.GND)
+place_clk_damping = Rule(applies_to=(R2, R3, R4), max_mm={U1: 3.0})

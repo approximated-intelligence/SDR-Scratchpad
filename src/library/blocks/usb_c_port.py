@@ -1,16 +1,12 @@
 from netlist_lang import Chain, Junction, Port, description
-from parts import (
-    CAP_1U_0603,
-    CONN_USBC_16P_HRO,
-    D_AOZ8804ADI,
-    D_SMAJ15A,
-    D_USBLC6_2SC6,
-    FB_100R_100M_0603,
-    IC_CH224Q,
-    Q_2N7002,
-    RES_100K_0402,
-    global_,
-)
+from parts.conn_usbc_16p_hro import CONN_USBC_16P_HRO
+from parts.d_aoz8804adi import D_AOZ8804ADI
+from parts.d_smaj15a import D_SMAJ15A
+from parts.d_usblc6_2sc6 import D_USBLC6_2SC6
+from parts.ic_ch224q import IC_CH224Q
+from parts.passives import CAP_1U_0603, FB_100R_100M_0603, RES_100K_0402
+from parts.q_2n7002 import Q_2N7002
+from parts.supplies import global_
 
 __doc__ = "USB-C receptacle, VBUS TVS + ferrite, CC pull-downs with ESD, D+/D- ESD."
 VBUS_F = Port("VBUS after the ferrite, to the eFuse")

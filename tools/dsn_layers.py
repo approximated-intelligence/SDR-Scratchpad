@@ -18,7 +18,8 @@ def has_body_pad(fp: pcbnew.FOOTPRINT) -> bool:
     """A pad near the body centre (an exposed or thermal pad): nothing can run under such a body."""
     c = fp.GetPosition()
     d = sorted(
-        math.dist((p.GetPosition().x, p.GetPosition().y), (c.x, c.y)) for p in fp.Pads()
+        math.dist((p.GetPosition().x, p.GetPosition().y), (c.x, c.y))
+        for p in (p for p in fp.Pads() if p.GetAttribute() != pcbnew.PAD_ATTRIB_NPTH)
     )
     return len(d) >= 4 and d[0] < 0.5 * d[len(d) // 2]
 

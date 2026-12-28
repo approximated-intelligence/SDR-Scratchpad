@@ -8,19 +8,19 @@ from netlist_lang import (
     SubBlock,
     description,
 )
-from parts import (
+from parts.ic_74lvc1g04 import IC_74LVC1G04
+from parts.ic_ts922 import IC_TS922
+from parts.passives import (
     CAP_1U_0603,
     CAP_2N2_0402_C0G,
     CAP_10U_0805,
     CAP_100N_0402,
     FB_100R_100M_0603,
-    IC_74LVC1G04,
-    IC_TS922,
     RES_10K_0402,
-    global_,
 )
+from parts.supplies import global_
 
-from blocks import hp_out_leg
+from blocks.hp_out_leg import hp_out_leg
 
 __doc__ = "TS922 sidetone/RX audio amp: PWM RC filter in, two output legs."
 PWM = Port("audio PWM from the MCU, before the RC low-pass")

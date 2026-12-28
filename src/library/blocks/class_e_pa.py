@@ -1,6 +1,8 @@
 from netlist_lang import Domain, Macro, Port, Rule, SubBlock, description
 
-from blocks import class_e_match, class_e_switch, pa_ocp
+from blocks.class_e_match import class_e_match
+from blocks.class_e_switch import class_e_switch
+from blocks.pa_ocp import pa_ocp
 
 __doc__ = (
     "Complete Class-E PA: switch, OCP and output network; the hot loop is internal."

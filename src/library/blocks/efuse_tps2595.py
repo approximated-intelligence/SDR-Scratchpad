@@ -1,15 +1,15 @@
 from netlist_lang import Chain, Junction, Port, Role, description
-from parts import (
+from parts.ic_tps259541dsgr import IC_TPS259541DSGR
+from parts.passives import (
     CAP_10N_0402,
     CAP_10U_0805,
     CAP_100N_0402,
-    IC_TPS259541DSGR,
     RES_1M_0402,
     RES_2K_0402,
     RES_383K_0402,
     TP_PAD_D1_5,
-    global_,
 )
+from parts.supplies import global_
 
 __doc__ = "TPS259541 eFuse, 13.7 V clamp (DSG: 1 dVdt, 2 EN/UVLO, 3-4 IN, 5 OUT, 6 FLT, 7 ILM, 8 GND, 9 EP). UVLO divider from VIN."
 VIN = Port("VBUS after the ferrite, eFuse input")

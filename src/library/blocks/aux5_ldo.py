@@ -1,5 +1,7 @@
 from netlist_lang import Chain, Domain, Junction, Macro, description
-from parts import CAP_1U_0603, CAP_10N_0402, CAP_10U_0805, IC_LP2985_50DBVR, global_
+from parts.ic_lp2985_50dbvr import IC_LP2985_50DBVR
+from parts.passives import CAP_1U_0603, CAP_10N_0402, CAP_10U_0805
+from parts.supplies import global_
 
 __doc__ = "LP2985-50 5 V aux LDO from VBUS_PROT (5 or 9 V) for AUX5: quiet-LDO input, gate driver, display, USB ESD reference."
 byp = Junction("LP2985 reference bypass: C3 10nF to GND")

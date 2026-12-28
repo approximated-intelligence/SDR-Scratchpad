@@ -8,9 +8,12 @@ from netlist_lang import (
     description,
     silkscreen,
 )
-from parts import CONN_JACK_3_5_SJ43516, RES_100K_0402, global_
+from parts.conn_jack_3_5_sj43516 import CONN_JACK_3_5_SJ43516
+from parts.passives import RES_100K_0402
+from parts.supplies import global_
 
-from blocks import key_input, touch_pad
+from blocks.key_input import key_input
+from blocks.touch_pad import touch_pad
 
 __doc__ = "CW key jack with plug detect, DIT/DAH touch paddles and the KEY touch pad."
 DIT = Port("dit paddle, to the MCU")

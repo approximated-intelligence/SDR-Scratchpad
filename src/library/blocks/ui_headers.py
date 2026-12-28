@@ -1,13 +1,9 @@
 from netlist_lang import Chain, Port, Rule, description
-from parts import (
-    CAP_1N_0402_C0G,
-    CONN_HDR_1X03_2_54,
-    CONN_HDR_1X04_2_54,
-    CONN_HDR_1X06_2_54,
-    RES_10K_0402,
-    RES_100R_0402,
-    global_,
-)
+from parts.conn_hdr_1x03_2_54 import CONN_HDR_1X03_2_54
+from parts.conn_hdr_1x04_2_54 import CONN_HDR_1X04_2_54
+from parts.conn_hdr_1x06_2_54 import CONN_HDR_1X06_2_54
+from parts.passives import CAP_1N_0402_C0G, RES_10K_0402, RES_100R_0402
+from parts.supplies import global_
 
 __doc__ = "Off-board UI: debug UART, encoder/buttons, OLED."
 UART_RX = Port("debug UART RX, into the MCU")

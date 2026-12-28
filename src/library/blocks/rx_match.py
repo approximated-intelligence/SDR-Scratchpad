@@ -1,12 +1,12 @@
 from netlist_lang import Chain, Domain, Junction, Macro, Port, Rule, description
-from parts import (
+from parts.d_bat54 import D_BAT54
+from parts.passives import (
     CAP_100N_0402,
     CAP_360P_0805_C0G,
-    D_BAT54,
     IND_390N_1812,
     TP_INLINE_0_9X1_1,
-    global_,
 )
+from parts.supplies import global_
 
 __doc__ = "RX impedance transformer: C-L-C T inverter (high-pass, 8 to 128 ohm) matching the Tayloe input to the shared N_LPF node, with diode clamps to GND and ANALOG."
 IN = Port("RX tap from the T/R switch")

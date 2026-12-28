@@ -7,7 +7,9 @@ authors = [
     { name = "Christian Bahls", email = "asm2amqp@qb352.de" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "pyverilog>=1.3.0",
+]
 
 [project.scripts]
 qrp-sdr = "qrp_sdr:main"

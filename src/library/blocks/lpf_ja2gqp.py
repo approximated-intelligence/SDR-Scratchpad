@@ -1,5 +1,7 @@
 from netlist_lang import Chain, Domain, Junction, Macro, Port, Rule, description
-from parts import (
+from parts.conn_ufl import CONN_UFL
+from parts.d_pesd24vf1bl import D_PESD24VF1BL
+from parts.passives import (
     CAP_4P7_0805_C0G,
     CAP_10N_1206_C0G,
     CAP_36P_0603_C0G,
@@ -7,15 +9,13 @@ from parts import (
     CAP_300P_0805_C0G,
     CAP_820P_0805_C0G,
     CAP_TRIM_5_30P_JZ300,
-    CONN_UFL,
-    D_PESD24VF1BL,
     IND_100N_1812,
     IND_330N_1812,
     RES_1M_0402,
     TP_INLINE_0_9X1_1,
     TP_PAD_D1_5,
-    global_,
 )
+from parts.supplies import global_
 
 __doc__ = "JA2GQP 5-element LPF, antenna DC block, ESD diode, U.FL, test points."
 IN = Port("PA output from the T/R switch")

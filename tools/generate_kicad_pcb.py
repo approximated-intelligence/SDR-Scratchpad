@@ -1,5 +1,6 @@
 import faulthandler
 import json
+import math
 
 faulthandler.enable()
 import sys
@@ -170,6 +171,9 @@ def build_declarative_footprint(
             ring.SetFilled(False)
             ring.thisown = False
             pad.AddPrimitiveShape(pcbnew.F_Cu, ring)
+        match pdef:
+            case {"clearance_mm": pad_clr}:
+                pad.SetLocalClearance(pcbnew.FromMM(float(pad_clr)))
         fp.Add(pad)
     match spec:
         case {"holes": holes}:
@@ -191,6 +195,29 @@ def build_declarative_footprint(
             )
         )
         fp.Add(hole)
+        match hdef:
+            case {"keepout_mm": ko_mm}:
+                ko = pcbnew.ZONE(fp)
+                ko.SetIsRuleArea(True)
+                ko.SetDoNotAllowTracks(True)
+                ko.SetDoNotAllowVias(True)
+                ko.SetDoNotAllowZoneFills(True)
+                ko.SetDoNotAllowPads(False)
+                ko.SetDoNotAllowFootprints(False)
+                ko.SetLayerSet(pcbnew.LSET.AllCuMask())
+                ko_r = float(hdef["drill_mm"]) / 2 + float(ko_mm)
+                ko_ol = ko.Outline()
+                ko_ol.NewOutline()
+                for k in range(32):
+                    ko_ol.Append(
+                        pcbnew.FromMM(
+                            float(hdef["x_mm"]) + ko_r * math.cos(2 * math.pi * k / 32)
+                        ),
+                        pcbnew.FromMM(
+                            float(hdef["y_mm"]) + ko_r * math.sin(2 * math.pi * k / 32)
+                        ),
+                    )
+                fp.Add(ko)
     if (
         len(pad_items) > 2
         and (not spec.get("dnp"))

@@ -9,7 +9,7 @@ fps = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 planes = set(sys.argv[2].split(","))
 
 
-def graph(side, drop=frozenset()):
+def graph(*, side, drop=frozenset()):
     G = nx.Graph()
     for f in fps:
         if f["side"] != side:
@@ -34,7 +34,7 @@ def graph(side, drop=frozenset()):
 
 
 for side in ("top", "bottom"):
-    G = graph(side)
+    G = graph(side=side)
     ok, _ = nx.check_planarity(G)
     drop = set()
     while not ok:
@@ -45,6 +45,6 @@ for side in ("top", "bottom"):
         deg = {n: G.degree(f"N:{n}") for n in nets}
         pick = min(nets, key=lambda n: (deg[n], n))
         drop.add(pick)
-        G = graph(side, frozenset(drop))
+        G = graph(side=side, drop=frozenset(drop))
         ok, _ = nx.check_planarity(G)
     print(f"{side}: planar after removing {len(drop)} nets: {sorted(drop)}", flush=True)

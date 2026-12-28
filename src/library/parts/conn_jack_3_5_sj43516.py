@@ -8,7 +8,7 @@ class CONN_JACK_3_5_SJ43516(
     footprint="Custom:Jack_3.5mm_CUI_SJ-43516-SMT",
     lcsc="C4992780",
     category="AUDIO",
-    underside=Underside.CLOSED,
+    underside=Underside.OPEN,
 ):
     S = Pin(1, passive)
     T = Pin(2, passive)
