@@ -1,3 +1,4 @@
+from blocks import anti_alias
 from netlist_lang import (
     Chain,
     Domain,
@@ -25,8 +26,6 @@ from parts.passives import (
     TP_PAD_D1_5,
 )
 from parts.supplies import global_
-
-from blocks.anti_alias import anti_alias
 
 __doc__ = "Tayloe I/Q mixer: commutating switch, sampling caps, I and Q difference amps, anti-alias filters to the ADC"
 RF = Port("RF input after the impedance transformation")

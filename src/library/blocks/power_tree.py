@@ -1,12 +1,5 @@
+from blocks import buck_1v0, buck_1v8, buck_3v3, buck_3v6, ldo_1v8a, ldo_3v3a, ldo_3v3l
 from netlist_lang import SubBlock, description
-
-from blocks.buck_1v0 import buck_1v0
-from blocks.buck_1v8 import buck_1v8
-from blocks.buck_3v3 import buck_3v3
-from blocks.buck_3v6 import buck_3v6
-from blocks.ldo_1v8a import ldo_1v8a
-from blocks.ldo_3v3a import ldo_3v3a
-from blocks.ldo_3v3l import ldo_3v3l
 
 __doc__ = "All supplies from 5 V: four bucks and three LDOs. More LDOs sit next to their loads: one per receiver channel, one per synthesizer, one for the reference clock."
 

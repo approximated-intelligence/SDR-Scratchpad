@@ -1,9 +1,8 @@
+from blocks import bidir_switch
 from netlist_lang import Chain, Domain, Macro, Port, Role, SubBlock, description
 from parts.ic_74lvc1g04 import IC_74LVC1G04
 from parts.passives import CAP_100N_0402, RES_4K7_0402, RES_100K_0402
 from parts.supplies import global_
-
-from blocks.bidir_switch import bidir_switch
 
 __doc__ = "T/R switch: TX and RX bidirectional switches driven in anti-phase."
 CTRL = Port("TX/RX select from the MCU, high = TX")

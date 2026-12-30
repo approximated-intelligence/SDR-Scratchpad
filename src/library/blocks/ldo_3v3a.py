@@ -1,5 +1,5 @@
-from parts.ic_tps7a2033pdbvr import IC_TPS7A2033PDBVR
 from netlist_lang import Chain, Domain, Macro, Role, description
+from parts.ic_tps7a2033pdbvr import IC_TPS7A2033PDBVR
 from parts.passives import CAP_2U2_0402, CAP_10U_0603, TP_PAD_D1_5
 from parts.supplies import global_
 

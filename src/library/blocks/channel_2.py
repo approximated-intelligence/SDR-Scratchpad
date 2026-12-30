@@ -1,7 +1,6 @@
+from blocks import receiver_channel
 from netlist_lang import Chain, Domain, Macro, Port, SubBlock, description
 from parts.passives import RES_0R_0402_DNP
-
-from blocks.receiver_channel import receiver_channel
 
 __doc__ = "Receiver channel 2."
 SDI = Port("control data in")

@@ -1,6 +1,5 @@
+from blocks import receiver_channel
 from netlist_lang import Domain, Macro, Port, Rule, SubBlock, description
-
-from blocks.receiver_channel import receiver_channel
 
 __doc__ = "Receiver channel 1."
 SDI = Port("control data in")

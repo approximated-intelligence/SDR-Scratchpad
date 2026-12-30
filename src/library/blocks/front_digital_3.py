@@ -1,7 +1,6 @@
+from blocks import path_digital
 from netlist_lang import Chain, Domain, Macro, Port, Rule, SubBlock, description
 from parts.passives import RES_0R_0402_DNP
-
-from blocks.path_digital import path_digital
 
 __doc__ = "3 antennas, each with filter, attenuator, amplifier and its own receiver channel for digital beamforming."
 SDI = Port("control data in")

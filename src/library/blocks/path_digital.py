@@ -1,11 +1,6 @@
+from blocks import antenna_input, band_filter_uhf, gain_stage, latch_6, step_attenuator
 from netlist_lang import Junction, Port, SubBlock, description
 from parts.supplies import global_
-
-from blocks.antenna_input import antenna_input
-from blocks.band_filter_uhf import band_filter_uhf
-from blocks.gain_stage import gain_stage
-from blocks.latch_6 import latch_6
-from blocks.step_attenuator import step_attenuator
 
 __doc__ = "One antenna with its own amplifier: band filter, step attenuator, amplifier."
 SDI = Port("control data in")

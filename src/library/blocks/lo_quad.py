@@ -1,7 +1,6 @@
+from blocks import lo_synth
 from netlist_lang import Chain, Junction, Port, SubBlock, description
 from parts.passives import RES_33R_0402
-
-from blocks.lo_synth import lo_synth
 
 __doc__ = "Four shared LMX2571 synthesizers (LO1..LO4) feeding 3 coherent antenna slices via 33R star splitters."
 SCK = Port("synthesizer clock")

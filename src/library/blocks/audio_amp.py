@@ -1,3 +1,4 @@
+from blocks import hp_out_leg
 from netlist_lang import (
     Chain,
     Domain,
@@ -19,8 +20,6 @@ from parts.passives import (
     RES_10K_0402,
 )
 from parts.supplies import global_
-
-from blocks.hp_out_leg import hp_out_leg
 
 __doc__ = "TS922 sidetone/RX audio amp: PWM RC filter in, two output legs."
 PWM = Port("audio PWM from the MCU, before the RC low-pass")

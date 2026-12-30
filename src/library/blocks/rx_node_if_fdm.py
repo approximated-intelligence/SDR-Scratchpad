@@ -1,19 +1,20 @@
+from blocks import (
+    control_buffer,
+    gpsdo_input,
+    if_fdm_channel,
+    jtag_header,
+    lo_quad,
+    power_tree,
+    ref_clock,
+    rx_mounting,
+    status_leds,
+    usb3_stream,
+    usb_bridge,
+    usb_input,
+    zynq_soc_if_fdm,
+)
 from netlist_lang import SubBlock, description
 from parts.supplies import global_
-
-from blocks.control_buffer import control_buffer
-from blocks.gpsdo_input import gpsdo_input
-from blocks.if_fdm_channel import if_fdm_channel
-from blocks.jtag_header import jtag_header
-from blocks.lo_quad import lo_quad
-from blocks.power_tree import power_tree
-from blocks.ref_clock import ref_clock
-from blocks.rx_mounting import rx_mounting
-from blocks.status_leds import status_leds
-from blocks.usb3_stream import usb3_stream
-from blocks.usb_bridge import usb_bridge
-from blocks.usb_input import usb_input
-from blocks.zynq_soc_if_fdm import zynq_soc_if_fdm
 
 __doc__ = "3-Antenna Coherent 4-Band IF-FDM (DAB+ / DVB-T2 / LTE) Receiver with 3x 125 MSPS LVDS ADCs."
 

@@ -1,24 +1,25 @@
+from blocks import (
+    adc_3,
+    adc_12,
+    channel_1,
+    channel_2,
+    channel_3,
+    control_buffer,
+    front_digital_3,
+    gpsdo_input,
+    jtag_header,
+    lo_pair,
+    power_tree,
+    ref_clock,
+    rx_mounting,
+    status_leds,
+    usb3_stream,
+    usb_bridge,
+    usb_input,
+    zynq_soc,
+)
 from netlist_lang import SubBlock, description
 from parts.supplies import global_
-
-from blocks.adc_3 import adc_3
-from blocks.adc_12 import adc_12
-from blocks.channel_1 import channel_1
-from blocks.channel_2 import channel_2
-from blocks.channel_3 import channel_3
-from blocks.control_buffer import control_buffer
-from blocks.front_digital_3 import front_digital_3
-from blocks.gpsdo_input import gpsdo_input
-from blocks.jtag_header import jtag_header
-from blocks.lo_pair import lo_pair
-from blocks.power_tree import power_tree
-from blocks.ref_clock import ref_clock
-from blocks.rx_mounting import rx_mounting
-from blocks.status_leds import status_leds
-from blocks.usb3_stream import usb3_stream
-from blocks.usb_bridge import usb_bridge
-from blocks.usb_input import usb_input
-from blocks.zynq_soc import zynq_soc
 
 __doc__ = "Receiver node for one wideband channel. Three phase-coherent antennas with digital beamforming; variants adjust the front end."
 

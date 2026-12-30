@@ -1,3 +1,4 @@
+from blocks import lo_synth
 from netlist_lang import (
     Chain,
     Domain,
@@ -9,8 +10,6 @@ from netlist_lang import (
     description,
 )
 from parts.passives import RES_33R_0402
-
-from blocks.lo_synth import lo_synth
 
 __doc__ = "Both local oscillators, shared by all receiver channels, so that their phase noise is the same in every channel. LO1 = channel - 159.0 MHz, LO2 = 146.5 MHz. The mixer inputs have about 220 Ohm, so three of them with 33 Ohm each load the synthesizer with about 84 Ohm and no LO amplifier is needed."
 SCK = Port("synthesizer clock")

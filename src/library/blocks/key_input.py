@@ -1,7 +1,6 @@
+from blocks import touch_pad
 from netlist_lang import Chain, Port, SubBlock, description
 from parts.passives import RES_1K_0402
-
-from blocks.touch_pad import touch_pad
 
 __doc__ = "Touch paddle that also has a jack contact, isolated by a series resistor."
 MCU = Port("MCU input pin, also the touch pad")
