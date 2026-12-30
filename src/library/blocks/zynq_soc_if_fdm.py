@@ -527,13 +527,13 @@ class U1(IC_XC7Z020_CLG400):
 
 @description("W25Q128JV 16 MB serial flash")
 class U2(IC_W25Q128JVS):
-    CS_N = q_cs.pinout("/CS", Role.SIGNAL)
-    DO = q1.pinout("DO/IO1", Role.SIGNAL)
-    IO2 = q2.pinout("/WP/IO2", Role.SIGNAL)
+    CS = q_cs.pinout("/CS", Role.SIGNAL)
+    DO_IO_1 = q1.pinout("DO/IO1", Role.SIGNAL)
+    WP_IO_2 = q2.pinout("/WP/IO2", Role.SIGNAL)
     GND = global_.GND.pinout("GND", Role.GND)
-    DI = q0.pinout("DI/IO0", Role.SIGNAL)
+    DI_IO_0 = q0.pinout("DI/IO0", Role.SIGNAL)
     CLK = q_clk.pinout("CLK", Role.SIGNAL)
-    IO3 = q3.pinout("/HOLD/IO3", Role.SIGNAL)
+    HOLD_RESET_IO_3 = q3.pinout("/HOLD/IO3", Role.SIGNAL)
     VCC = global_.V3V3.pinout("VCC", Role.PWR)
 
 
@@ -546,9 +546,9 @@ class U3(IC_TLV803EA29):
 
 @description("boot source: open or 1-2 = flash, 2-3 = JTAG")
 class J1(CONN_HDR_1X03_2_54):
-    P1 = global_.V3V3
-    P2 = boot
-    P3 = global_.GND
+    Pin_1 = global_.V3V3
+    Pin_2 = boot
+    Pin_3 = global_.GND
 
 
 supervisor_supply = Chain("supervisor supply", global_.V3V3 - C1 - global_.GND)

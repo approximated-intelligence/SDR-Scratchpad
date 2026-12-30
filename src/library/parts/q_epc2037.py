@@ -1,14 +1,14 @@
-from netlist_lang import Part, Pin, Underside, description, input, passive
+from netlist_lang import KicadPart, Underside, description
 
 
 @description("EPC2037")
 class Q_EPC2037(
-    Part,
+    KicadPart,
     value="EPC2037",
     footprint="Custom:EPC2037_BGA4_0.9x0.9mm_P0.45mm",
     lcsc="C5362207",
     underside=Underside.CLOSED,
+    kicad_lib="Transistor_FET",
+    kicad_symbol="EPC2037",
 ):
-    G = Pin(1, input)
-    S = Pin((2, 4), passive)
-    D = Pin(3, passive)
+    pass

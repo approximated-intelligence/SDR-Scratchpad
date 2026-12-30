@@ -48,14 +48,14 @@ TP3 = TP_INLINE_0_9X1_1("n1 - C5 36pF C0G - n2 - C7 10nF C0G - ant - TP3.1").sil
 
 @description("PESD24VF1BL 24V 0.3pF")
 class D1(D_PESD24VF1BL):
-    K2 = global_.GND
-    K1 = ant
+    A2 = global_.GND
+    A1 = ant
 
 
 @description("U.FL-R-SMT-1")
 class J1(CONN_UFL):
-    GND = global_.GND
-    SIG = ant
+    Ext = global_.GND
+    In = ant
 
 
 in_to_gnd = Chain("IN - C1 4.7pF C0G - GND", IN - C1 - global_.GND)

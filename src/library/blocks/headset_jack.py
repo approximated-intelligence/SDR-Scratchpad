@@ -42,12 +42,12 @@ mic2_to_adc = Chain("mic2 - C3 1uF - MIC2_ADC", mic2 - C3 - MIC2_ADC)
 
 @description("off-board audio header: speaker, mic, PTT")
 class J2(CONN_HDR_2X03_2_54):
-    P1 = spk.silkscreen("SPK")
-    P2 = global_.GND.silkscreen("GND")
-    P3 = mic2.silkscreen("MIC")
-    P4 = global_.GND.silkscreen("GND")
-    P5 = PTT_IN.silkscreen("PTT")
-    P6 = global_.GND.silkscreen("GND")
+    Pin_1 = spk.silkscreen("SPK")
+    Pin_2 = global_.GND.silkscreen("GND")
+    Pin_3 = mic2.silkscreen("MIC")
+    Pin_4 = global_.GND.silkscreen("GND")
+    Pin_5 = PTT_IN.silkscreen("PTT")
+    Pin_6 = global_.GND.silkscreen("GND")
 
 
 audio_header = Macro(

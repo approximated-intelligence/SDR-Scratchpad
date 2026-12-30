@@ -53,8 +53,8 @@ class D1(D_SMAJ15A):
 
 @description("antenna connector")
 class J1(CONN_UFL):
-    GND = global_.GND
-    SIG = ant
+    Ext = global_.GND
+    In = ant
 
 
 input_trimmer = Chain("input trimmer to ground", IN - C2 - global_.GND)

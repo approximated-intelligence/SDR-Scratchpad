@@ -1,71 +1,18 @@
-from netlist_lang import Part, Pin, Underside, annotate, bidirectional, description, input, no_connect, output, passive, power_in, power_out
+from netlist_lang import KicadPart, Pin, Underside, annotate, description, passive
 
-@description('FT601Q USB 3.0 FIFO, bench recorder')
-@annotate('Not fitted. Only for boards that record on the bench. Compare the size of the ground pad with the FTDI drawing')
-class IC_FT601Q(Part, value='FT601Q-B-T', footprint='Package_DFN_QFN:QFN-76-1EP_9x9mm_P0.4mm_EP3.8x3.8mm', dnp=True, underside=Underside.CLOSED, lcsc='C1550513'):
-    D0 = Pin(40, bidirectional, 'DATA_0')
-    D1 = Pin(41, bidirectional, 'DATA_1')
-    D2 = Pin(42, bidirectional, 'DATA_2')
-    D3 = Pin(43, bidirectional, 'DATA_3')
-    D4 = Pin(44, bidirectional, 'DATA_4')
-    D5 = Pin(45, bidirectional, 'DATA_5')
-    D6 = Pin(46, bidirectional, 'DATA_6')
-    D7 = Pin(47, bidirectional, 'DATA_7')
-    D8 = Pin(50, bidirectional, 'DATA_8')
-    D9 = Pin(51, bidirectional, 'DATA_9')
-    D10 = Pin(52, bidirectional, 'DATA_10')
-    D11 = Pin(53, bidirectional, 'DATA_11')
-    D12 = Pin(54, bidirectional, 'DATA_12')
-    D13 = Pin(55, bidirectional, 'DATA_13')
-    D14 = Pin(56, bidirectional, 'DATA_14')
-    D15 = Pin(57, bidirectional, 'DATA_15')
-    D16 = Pin(60, bidirectional, 'DATA_16')
-    D17 = Pin(61, bidirectional, 'DATA_17')
-    D18 = Pin(62, bidirectional, 'DATA_18')
-    D19 = Pin(63, bidirectional, 'DATA_19')
-    D20 = Pin(64, bidirectional, 'DATA_20')
-    D21 = Pin(65, bidirectional, 'DATA_21')
-    D22 = Pin(66, bidirectional, 'DATA_22')
-    D23 = Pin(67, bidirectional, 'DATA_23')
-    D24 = Pin(69, bidirectional, 'DATA_24')
-    D25 = Pin(70, bidirectional, 'DATA_25')
-    D26 = Pin(71, bidirectional, 'DATA_26')
-    D27 = Pin(72, bidirectional, 'DATA_27')
-    D28 = Pin(73, bidirectional, 'DATA_28')
-    D29 = Pin(74, bidirectional, 'DATA_29')
-    D30 = Pin(75, bidirectional, 'DATA_30')
-    D31 = Pin(76, bidirectional, 'DATA_31')
-    CLK = Pin(58, output)
-    BE0 = Pin(4, bidirectional, 'BE_0')
-    BE1 = Pin(5, bidirectional, 'BE_1')
-    BE2 = Pin(6, bidirectional, 'BE_2')
-    BE3 = Pin(7, bidirectional, 'BE_3')
-    TXE_N = Pin(8, output)
-    RXF_N = Pin(9, output)
-    SIWU_N = Pin(10, input)
-    WR_N = Pin(11, input)
-    RD_N = Pin(12, input)
-    OE_N = Pin(13, input)
-    RESET_N = Pin(15, input)
-    WAKEUP_N = Pin(16, bidirectional)
-    GPIO0 = Pin(17, bidirectional)
-    GPIO1 = Pin(18, bidirectional)
-    NC = Pin(19, no_connect)
-    XI = Pin(21, passive)
-    XO = Pin(22, passive)
-    DP = Pin(23, passive)
-    DM = Pin(25, passive)
-    RREF = Pin(27, passive)
-    TODN = Pin(31, passive)
-    TODP = Pin(32, passive)
-    RIDN = Pin(34, passive)
-    RIDP = Pin(35, passive)
-    VBUS = Pin(37, passive)
-    VCC33 = Pin((20, 24, 38), power_in)
-    DV10 = Pin(39, power_out)
-    VD10 = Pin((3, 30, 33, 48), power_in)
-    VCCIO = Pin((14, 49, 59, 68), power_in)
-    VDDA = Pin(28, power_in)
-    AVDD = Pin(2, power_in)
-    GND = Pin((1, 26, 29, 36), power_in)
-    EP = Pin(77, power_in)
+
+@description("FT601Q USB 3.0 FIFO, bench recorder")
+@annotate(
+    "Not fitted. Only for boards that record on the bench. Compare the size of the ground pad with the FTDI drawing"
+)
+class IC_FT601Q(
+    KicadPart,
+    value="FT601Q-B-T",
+    footprint="Package_DFN_QFN:QFN-76-1EP_9x9mm_P0.4mm_EP3.8x3.8mm",
+    dnp=True,
+    underside=Underside.CLOSED,
+    lcsc="C1550513",
+    kicad_lib="Interface_USB",
+    kicad_symbol="FT601Q",
+):
+    VBUS = Pin(37, passive, "VBUS")

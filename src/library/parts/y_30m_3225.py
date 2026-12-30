@@ -1,14 +1,14 @@
-from netlist_lang import Part, Pin, Underside, description, passive
+from netlist_lang import KicadPart, Underside, description
 
 
 @description("30 MHz crystal, 20 pF")
 class Y_30M_3225(
-    Part,
+    KicadPart,
     value="30MHz",
     footprint="Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
     lcsc="C29538",
     underside=Underside.CLOSED,
+    kicad_lib="Device",
+    kicad_symbol="Crystal_GND24",
 ):
-    X1 = Pin(1, passive)
-    GND = Pin((2, 4), passive)
-    X2 = Pin(3, passive)
+    pass

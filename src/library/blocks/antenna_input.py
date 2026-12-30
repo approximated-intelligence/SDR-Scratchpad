@@ -12,8 +12,8 @@ R1 = RES_10K_0402("static bleed")
 
 @description("U.FL-R-SMT-1")
 class J1(CONN_UFL):
-    SIG = OUT
-    GND = global_.GND
+    In = OUT
+    Ext = global_.GND
 
 
 @description("PIN diode, limiter position")

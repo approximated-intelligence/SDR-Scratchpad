@@ -34,14 +34,14 @@ C3 = CAP_100N_0402("V3V3 decoupling")
 
 @description("10 MHz input")
 class J1(CONN_UFL):
-    SIG = in10
-    GND = global_.GND
+    In = in10
+    Ext = global_.GND
 
 
 @description("pulse per second input")
 class J2(CONN_UFL):
-    SIG = in1
-    GND = global_.GND
+    In = in1
+    Ext = global_.GND
 
 
 @description("74LVC1GU04 unbuffered inverter")

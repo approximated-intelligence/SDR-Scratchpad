@@ -20,21 +20,21 @@ C1 = CAP_100N_0402("V3V3A decoupling")
 
 @description("74HC595 shift register with output latch")
 class U1(IC_74HC595PW):
-    Q0 = Q0.pinout("Q0", Role.SIGNAL)
-    Q1 = Q1.pinout("Q1", Role.SIGNAL)
-    Q2 = Q2.pinout("Q2", Role.SIGNAL)
-    Q3 = Q3.pinout("Q3", Role.SIGNAL)
-    Q4 = Q4.pinout("Q4", Role.SIGNAL)
-    Q5 = Q5.pinout("Q5", Role.SIGNAL)
-    Q6 = global_.NC
-    Q7 = global_.NC
+    QA = Q0.pinout("Q0", Role.SIGNAL)
+    QB = Q1.pinout("Q1", Role.SIGNAL)
+    QC = Q2.pinout("Q2", Role.SIGNAL)
+    QD = Q3.pinout("Q3", Role.SIGNAL)
+    QE = Q4.pinout("Q4", Role.SIGNAL)
+    QF = Q5.pinout("Q5", Role.SIGNAL)
+    QG = global_.NC
+    QH = global_.NC
     GND = global_.GND.pinout("GND", Role.GND)
-    Q7S = SDO.pinout("Q7S", Role.SIGNAL)
-    MR_N = global_.V3V3A.pinout("MR", Role.PWR)
-    SHCP = SCK.pinout("SHCP", Role.SIGNAL)
-    STCP = LATCH.pinout("STCP", Role.SIGNAL)
-    OE_N = OE_N.pinout("OE", Role.SIGNAL)
-    DS = SDI.pinout("DS", Role.SIGNAL)
+    QH_PRIME = SDO.pinout("Q7S", Role.SIGNAL)
+    SRCLR = global_.V3V3A.pinout("MR", Role.PWR)
+    SRCLK = SCK.pinout("SHCP", Role.SIGNAL)
+    RCLK = LATCH.pinout("STCP", Role.SIGNAL)
+    OE = OE_N.pinout("OE", Role.SIGNAL)
+    SER = SDI.pinout("DS", Role.SIGNAL)
     VCC = global_.V3V3A.pinout("VCC", Role.PWR)
 
 

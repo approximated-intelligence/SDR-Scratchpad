@@ -19,19 +19,19 @@ OLED_SCL = Port("OLED I2C clock")
 
 @description("Debug UART 1x3 2.54mm header")
 class J1(CONN_HDR_1X03_2_54):
-    P1 = UART_RX.silkscreen("RX")
-    P2 = UART_TX.silkscreen("TX")
-    P3 = global_.GND.silkscreen("GND")
+    Pin_1 = UART_RX.silkscreen("RX")
+    Pin_2 = UART_TX.silkscreen("TX")
+    Pin_3 = global_.GND.silkscreen("GND")
 
 
 @description("Encoder header, KY-040 order")
 class J2(CONN_HDR_1X06_2_54):
-    P1 = ENC_A.silkscreen("A")
-    P2 = ENC_B.silkscreen("B")
-    P3 = ENC_SW.silkscreen("SW")
-    P4 = global_.RAIL.silkscreen("3V1")
-    P5 = global_.GND.silkscreen("GND")
-    P6 = global_.NC
+    Pin_1 = ENC_A.silkscreen("A")
+    Pin_2 = ENC_B.silkscreen("B")
+    Pin_3 = ENC_SW.silkscreen("SW")
+    Pin_4 = global_.RAIL.silkscreen("3V1")
+    Pin_5 = global_.GND.silkscreen("GND")
+    Pin_6 = global_.NC
 
 
 R1 = RES_100R_0402("PTT_IN - R1 100R - PTT")
@@ -44,10 +44,10 @@ ptt_filter = Chain("PTT - C1 1nF - GND", PTT - C1 - global_.GND)
 
 @description("OLED I2C 1x4 2.54mm header")
 class J3(CONN_HDR_1X04_2_54):
-    P1 = global_.GND.silkscreen("GND")
-    P2 = global_.RAIL.silkscreen("3V1")
-    P3 = OLED_SCL.silkscreen("SCL")
-    P4 = OLED_SDA.silkscreen("SDA")
+    Pin_1 = global_.GND.silkscreen("GND")
+    Pin_2 = global_.RAIL.silkscreen("3V1")
+    Pin_3 = OLED_SCL.silkscreen("SCL")
+    Pin_4 = OLED_SDA.silkscreen("SDA")
 
 
 place_j1 = Rule(

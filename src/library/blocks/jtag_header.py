@@ -11,12 +11,12 @@ TDO = Port("JTAG")
 
 @description("1x6 2.54 mm header")
 class J1(CONN_HDR_1X06_2_54):
-    P1 = global_.V3V3
-    P2 = TMS
-    P3 = TCK
-    P4 = TDI
-    P5 = TDO
-    P6 = global_.GND
+    Pin_1 = global_.V3V3
+    Pin_2 = TMS
+    Pin_3 = TCK
+    Pin_4 = TDI
+    Pin_5 = TDO
+    Pin_6 = global_.GND
 
 
 jtag_grp = Macro(J1, domain=Domain.DIGITAL, cluster="Digital")

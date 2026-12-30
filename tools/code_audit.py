@@ -67,7 +67,14 @@ def check_sexpr_hygiene() -> list[str]:
                 )
             ):
                 errs.append(f"[SEXPR_BYPASS] {py_p}:{line}: {node.func.id}")
-            elif isinstance(node, ast.ImportFrom) and node.module == "sexpr":
+            elif (
+                isinstance(node, ast.ImportFrom)
+                and node.module == "sexpr"
+                and not (
+                    py_p.name == "lib_loader.py"
+                    and {a.name for a in node.names} == {"read_kicad_symbol"}
+                )
+            ):
                 errs.append(f"[SEXPR_IMPORT] {py_p}:{line}: imports sexpr")
     return errs
 
@@ -630,7 +637,7 @@ def check_no_ssot_token_hardcoding() -> list[str]:
         banned_nums.update(float(brd[k]) for k in ("width_mm", "height_mm") if k in brd)
         banned_nums.update(float(v) for v in brd.get("origin_mm", ()))
         banned_nums.update(float(v) for v in brd.get("fab_rules", {}).values())
-    banned_strs -= {"", "*", "Default", "Plane", 'USB', "edge_clearance"}
+    banned_strs -= {"", "*", "Default", "Plane", "USB", "edge_clearance"}
     banned_nums -= {0.0, 1.0, 2.0}
     errs: list[str] = []
     for py_p in TOOLS:

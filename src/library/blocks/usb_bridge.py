@@ -45,9 +45,9 @@ C6 = CAP_10U_0603("V3V3 decoupling")
 
 @description("8 MHz crystal, 12 pF")
 class Y1(Y_8M_3225):
-    X1 = x1
-    X2 = x2
-    GND = global_.GND
+    P_1 = x1
+    P_3 = x2
+    G = global_.GND
 
 
 @description("CH347F USB 2.0 to serial, SPI and JTAG")

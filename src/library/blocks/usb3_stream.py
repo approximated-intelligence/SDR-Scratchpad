@@ -103,13 +103,13 @@ C20 = CAP_100N_0402("V3V3 decoupling")
 @description("USB 3.0 micro-B, USB 3.0 FIFO stream")
 class J1(CONN_USB3_MICRO_B):
     VBUS = vbus
-    DN = dn
-    DP = dp
+    D_N = dn
+    D_P = dp
     ID = global_.NC
     GND = global_.GND
     SSTX_N = tx_n
     SSTX_P = tx_p
-    GND_DRAIN = global_.GND
+    DRAIN = global_.GND
     SSRX_N = rx_n
     SSRX_P = rx_p
     SHIELD = global_.GND
@@ -117,49 +117,49 @@ class J1(CONN_USB3_MICRO_B):
 
 @description("30 MHz crystal, 20 pF")
 class Y1(Y_30M_3225):
-    X1 = x1
-    X2 = x2
-    GND = global_.GND
+    P_1 = x1
+    P_3 = x2
+    G = global_.GND
 
 
 @description("FT601Q USB 3.0 FIFO, USB 3.0 FIFO stream")
 class U1(IC_FT601Q):
-    D0 = USB3_D0.pinout("DATA_0", Role.SIGNAL)
-    D1 = USB3_D1.pinout("DATA_1", Role.SIGNAL)
-    D2 = USB3_D2.pinout("DATA_2", Role.SIGNAL)
-    D3 = USB3_D3.pinout("DATA_3", Role.SIGNAL)
-    D4 = USB3_D4.pinout("DATA_4", Role.SIGNAL)
-    D5 = USB3_D5.pinout("DATA_5", Role.SIGNAL)
-    D6 = USB3_D6.pinout("DATA_6", Role.SIGNAL)
-    D7 = USB3_D7.pinout("DATA_7", Role.SIGNAL)
-    D8 = USB3_D8.pinout("DATA_8", Role.SIGNAL)
-    D9 = USB3_D9.pinout("DATA_9", Role.SIGNAL)
-    D10 = USB3_D10.pinout("DATA_10", Role.SIGNAL)
-    D11 = USB3_D11.pinout("DATA_11", Role.SIGNAL)
-    D12 = USB3_D12.pinout("DATA_12", Role.SIGNAL)
-    D13 = USB3_D13.pinout("DATA_13", Role.SIGNAL)
-    D14 = USB3_D14.pinout("DATA_14", Role.SIGNAL)
-    D15 = USB3_D15.pinout("DATA_15", Role.SIGNAL)
-    D16 = USB3_D16.pinout("DATA_16", Role.SIGNAL)
-    D17 = USB3_D17.pinout("DATA_17", Role.SIGNAL)
-    D18 = USB3_D18.pinout("DATA_18", Role.SIGNAL)
-    D19 = USB3_D19.pinout("DATA_19", Role.SIGNAL)
-    D20 = USB3_D20.pinout("DATA_20", Role.SIGNAL)
-    D21 = USB3_D21.pinout("DATA_21", Role.SIGNAL)
-    D22 = USB3_D22.pinout("DATA_22", Role.SIGNAL)
-    D23 = USB3_D23.pinout("DATA_23", Role.SIGNAL)
-    D24 = USB3_D24.pinout("DATA_24", Role.SIGNAL)
-    D25 = USB3_D25.pinout("DATA_25", Role.SIGNAL)
-    D26 = USB3_D26.pinout("DATA_26", Role.SIGNAL)
-    D27 = USB3_D27.pinout("DATA_27", Role.SIGNAL)
-    D28 = USB3_D28.pinout("DATA_28", Role.SIGNAL)
-    D29 = USB3_D29.pinout("DATA_29", Role.SIGNAL)
-    D30 = USB3_D30.pinout("DATA_30", Role.SIGNAL)
-    D31 = USB3_D31.pinout("DATA_31", Role.SIGNAL)
+    DATA_0 = USB3_D0.pinout("DATA_0", Role.SIGNAL)
+    DATA_1 = USB3_D1.pinout("DATA_1", Role.SIGNAL)
+    DATA_2 = USB3_D2.pinout("DATA_2", Role.SIGNAL)
+    DATA_3 = USB3_D3.pinout("DATA_3", Role.SIGNAL)
+    DATA_4 = USB3_D4.pinout("DATA_4", Role.SIGNAL)
+    DATA_5 = USB3_D5.pinout("DATA_5", Role.SIGNAL)
+    DATA_6 = USB3_D6.pinout("DATA_6", Role.SIGNAL)
+    DATA_7 = USB3_D7.pinout("DATA_7", Role.SIGNAL)
+    DATA_8 = USB3_D8.pinout("DATA_8", Role.SIGNAL)
+    DATA_9 = USB3_D9.pinout("DATA_9", Role.SIGNAL)
+    DATA_10 = USB3_D10.pinout("DATA_10", Role.SIGNAL)
+    DATA_11 = USB3_D11.pinout("DATA_11", Role.SIGNAL)
+    DATA_12 = USB3_D12.pinout("DATA_12", Role.SIGNAL)
+    DATA_13 = USB3_D13.pinout("DATA_13", Role.SIGNAL)
+    DATA_14 = USB3_D14.pinout("DATA_14", Role.SIGNAL)
+    DATA_15 = USB3_D15.pinout("DATA_15", Role.SIGNAL)
+    DATA_16 = USB3_D16.pinout("DATA_16", Role.SIGNAL)
+    DATA_17 = USB3_D17.pinout("DATA_17", Role.SIGNAL)
+    DATA_18 = USB3_D18.pinout("DATA_18", Role.SIGNAL)
+    DATA_19 = USB3_D19.pinout("DATA_19", Role.SIGNAL)
+    DATA_20 = USB3_D20.pinout("DATA_20", Role.SIGNAL)
+    DATA_21 = USB3_D21.pinout("DATA_21", Role.SIGNAL)
+    DATA_22 = USB3_D22.pinout("DATA_22", Role.SIGNAL)
+    DATA_23 = USB3_D23.pinout("DATA_23", Role.SIGNAL)
+    DATA_24 = USB3_D24.pinout("DATA_24", Role.SIGNAL)
+    DATA_25 = USB3_D25.pinout("DATA_25", Role.SIGNAL)
+    DATA_26 = USB3_D26.pinout("DATA_26", Role.SIGNAL)
+    DATA_27 = USB3_D27.pinout("DATA_27", Role.SIGNAL)
+    DATA_28 = USB3_D28.pinout("DATA_28", Role.SIGNAL)
+    DATA_29 = USB3_D29.pinout("DATA_29", Role.SIGNAL)
+    DATA_30 = USB3_D30.pinout("DATA_30", Role.SIGNAL)
+    DATA_31 = USB3_D31.pinout("DATA_31", Role.SIGNAL)
     CLK = USB3_CLK.pinout("CLK", Role.SIGNAL)
-    TXE_N = USB3_TXE_N.pinout("TXE_N", Role.SIGNAL)
-    WR_N = USB3_WR_N.pinout("WR_N", Role.SIGNAL)
-    RXF_N = global_.NC
+    TXE = USB3_TXE_N.pinout("TXE_N", Role.SIGNAL)
+    WR = USB3_WR_N.pinout("WR_N", Role.SIGNAL)
+    RXF = global_.NC
     GPIO0 = global_.GND.pinout("GPIO0", Role.GND)
     GPIO1 = global_.GND.pinout("GPIO1", Role.GND)
     XI = x1.pinout("XI", Role.SIGNAL)
@@ -171,7 +171,7 @@ class U1(IC_FT601Q):
     RIDN = rx_n.pinout("RIDN", Role.SIGNAL)
     RIDP = rx_p.pinout("RIDP", Role.SIGNAL)
     VBUS = vb.pinout("VBUS", Role.SIGNAL)
-    RESET_N = rst.pinout("RESET_N", Role.SIGNAL)
+    RESET = rst.pinout("RESET_N", Role.SIGNAL)
     VCC33 = global_.V3V3.pinout("VCC33", Role.PWR)
     DV10 = vd10.pinout("DV10", Role.PWR)
     VD10 = vd10.pinout("VD10", Role.PWR)
@@ -179,8 +179,7 @@ class U1(IC_FT601Q):
     VCCIO = global_.V3V3.pinout("VCCIO", Role.PWR)
     VDDA = global_.V3V3.pinout("VDDA", Role.PWR)
     GND = global_.GND.pinout("GND", Role.GND)
-    EP = global_.GND.pinout("EP", Role.GND)
-    NC = global_.NC
+    Reserved = global_.NC
 
 
 x1_c1_27pf_gnd = Chain("x1 - C1 27pF - GND", x1 - C1 - global_.GND)
@@ -193,17 +192,15 @@ n_1_6_kohm_reference = Chain(
 )
 vbus_r3_10k_vb = Chain("vbus - R3 10k - vb", vbus - R3 - vb)
 vbus_sense_3_4_v = Chain("VBUS sense, 3.4 V", vb - R4 - global_.GND)
-pull_up = Chain("pull-up", global_.V3V3 - R5 - U1.BE0.pinout("BE_0", Role.SIGNAL))
-pull_up_2 = Chain("pull-up", global_.V3V3 - R6 - U1.BE1.pinout("BE_1", Role.SIGNAL))
-pull_up_3 = Chain("pull-up", global_.V3V3 - R7 - U1.BE2.pinout("BE_2", Role.SIGNAL))
-pull_up_4 = Chain("pull-up", global_.V3V3 - R8 - U1.BE3.pinout("BE_3", Role.SIGNAL))
-pull_up_5 = Chain(
-    "pull-up", global_.V3V3 - R9 - U1.SIWU_N.pinout("SIWU_N", Role.SIGNAL)
-)
-pull_up_6 = Chain("pull-up", global_.V3V3 - R10 - U1.RD_N.pinout("RD_N", Role.SIGNAL))
-pull_up_7 = Chain("pull-up", global_.V3V3 - R11 - U1.OE_N.pinout("OE_N", Role.SIGNAL))
+pull_up = Chain("pull-up", global_.V3V3 - R5 - U1.BE_0.pinout("BE_0", Role.SIGNAL))
+pull_up_2 = Chain("pull-up", global_.V3V3 - R6 - U1.BE_1.pinout("BE_1", Role.SIGNAL))
+pull_up_3 = Chain("pull-up", global_.V3V3 - R7 - U1.BE_2.pinout("BE_2", Role.SIGNAL))
+pull_up_4 = Chain("pull-up", global_.V3V3 - R8 - U1.BE_3.pinout("BE_3", Role.SIGNAL))
+pull_up_5 = Chain("pull-up", global_.V3V3 - R9 - U1.SIWU.pinout("SIWU_N", Role.SIGNAL))
+pull_up_6 = Chain("pull-up", global_.V3V3 - R10 - U1.RD.pinout("RD_N", Role.SIGNAL))
+pull_up_7 = Chain("pull-up", global_.V3V3 - R11 - U1.OE.pinout("OE_N", Role.SIGNAL))
 pull_up_8 = Chain(
-    "pull-up", global_.V3V3 - R12 - U1.WAKEUP_N.pinout("WAKEUP_N", Role.SIGNAL)
+    "pull-up", global_.V3V3 - R12 - U1.WAKEUP.pinout("WAKEUP_N", Role.SIGNAL)
 )
 reset_at_power_up = Chain(
     "reset at power-up", global_.V3V3 - R13 - rst - C5 - global_.GND

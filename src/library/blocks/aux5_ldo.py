@@ -15,7 +15,7 @@ class U1(IC_LP2985_50DBVR):
     VIN = global_.VBUS_PROT
     GND = global_.GND
     ON_OFF = global_.VBUS_PROT
-    BYPASS = byp
+    BP = byp
     VOUT = global_.AUX5
 
 
