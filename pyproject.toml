@@ -40,6 +40,7 @@ dev = [
     "matplotlib>=3.11.2",
     "scipy>=1.18.1",
     "seaborn>=0.13.2",
+    "pyverilog>=1.3.0",
 ]
 
 [tool.pytest.ini_options]
@@ -54,11 +55,11 @@ extra-paths = ["tools", "src/library", "src"]
 allowed-unresolved-imports = ["pcbnew"]
 
 [tool.ty.src]
-exclude = ["**/third_party/**", "**/attic/**", "**/Attic/**", "*.ipynb"]
+exclude = ["**/third_party/**", "**/attic/**", "**/Attic/**", "*.ipynb", "src/library"]
 
 [tool.uv]
 package = false
 
 [tool.ruff]
-extend-exclude = ["**/third_party/", "**/attic", "**/Attic", "*.ipynb"]
+extend-exclude = ["**/third_party/", "**/attic", "**/Attic", "*.ipynb", "src/library"]
 force-exclude = true
