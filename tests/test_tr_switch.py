@@ -35,7 +35,7 @@ class Circuit:
     """The switch, receive match and clamp of one board as ngspice cards."""
 
     def __init__(self, design: str) -> None:
-        board = load_design(SRC / f"{design}.py")
+        board = load_design(SRC / design / "board.py")
         self.parts: dict[str, dict] = board["parts"]
         self.pins: dict[str, dict[str, str]] = {}
         for net, tokens in board["nets"].items():

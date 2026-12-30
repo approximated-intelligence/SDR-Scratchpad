@@ -1,0 +1,1 @@
+../../library/parts/ic_w25q128jvs.py

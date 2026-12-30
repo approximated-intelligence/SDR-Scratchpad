@@ -1,0 +1,1 @@
+../../library/parts/ic_ch347f.py

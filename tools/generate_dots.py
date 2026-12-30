@@ -92,7 +92,7 @@ def main() -> None:
     ns = ap.parse_args()
     bom, nets, ref_cluster, skip_nets = load_design_graph(ns.design)
     ns.out_dir.mkdir(parents=True, exist_ok=True)
-    dot_path = ns.out_dir / f"{ns.design.stem}_topology.dot"
+    dot_path = ns.out_dir / f"{ns.design.parent.name}_topology.dot"
     atomic_write(
         dot_path,
         build_topology_dot(

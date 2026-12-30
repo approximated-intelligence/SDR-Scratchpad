@@ -1348,12 +1348,12 @@ Indicative (2 boards ~$196, 5 boards ~$295, 10 boards ~$460).
 
 ### 11.5 Single-source-of-truth (SSOT) build pipeline
 
-The unified design modules (`src/trx_v4_base.py` extended by `src/trx_v4_ja2gqp_pure.py` and `src/trx_v4_unified_cell.py`) on disk are the **authoritative Single Source of Truth (SSOT)** for all manufacturing outputs (with `§8` rendered from them for human readability):
+The unified design modules (`src/library/boards/trx_v4_base.py` extended by `src/trx_v4_ja2gqp_pure/board.py` and `src/trx_v4_unified_cell/board.py`) on disk are the **authoritative Single Source of Truth (SSOT)** for all manufacturing outputs (with `§8` rendered from them for human readability):
 
 - `make ja2gqp_pure` (`JA2GQP`-only build → `generated_ja2gqp_pure/`) and `make unified_cell` (`JA2GQP` + `4Element` universal-cell build → `generated_unified_cell/`)
-- `uv run python3 tools/generate_kicad_sch.py --design src/trx_v4_<variant>.py --out-dir generated_<variant>` → `generated_<variant>/TRX_V4.kicad_sch` + `TRX_V4.kicad_pro`
-- `uv run python3 tools/generate_kicad_pcb.py --design src/trx_v4_<variant>.py --out-board generated_<variant>/TRX_V4_staged.kicad_pcb` → `generated_<variant>/TRX_V4_staged.kicad_pcb` (85.6×54.0 mm 4-layer stackup with KiCad library footprints)
-- `uv run python3 tools/autoplace_pcbnew.py --in-board generated_<variant>/TRX_V4_staged.kicad_pcb --out-board generated_<variant>/TRX_V4_placed.kicad_pcb --design src/trx_v4_<variant>.py` → deterministic SLSQP + MILP functional-zone placement ready for Freerouting (`Specctra DSN`)
+- `uv run python3 tools/generate_kicad_sch.py --design src/trx_v4_<variant>/board.py --out-dir generated_<variant>` → `generated_<variant>/TRX_V4.kicad_sch` + `TRX_V4.kicad_pro`
+- `uv run python3 tools/generate_kicad_pcb.py --design src/trx_v4_<variant>/board.py --out-board generated_<variant>/TRX_V4_staged.kicad_pcb` → `generated_<variant>/TRX_V4_staged.kicad_pcb` (85.6×54.0 mm 4-layer stackup with KiCad library footprints)
+- `uv run python3 tools/autoplace_pcbnew.py --in-board generated_<variant>/TRX_V4_staged.kicad_pcb --out-board generated_<variant>/TRX_V4_placed.kicad_pcb --design src/trx_v4_<variant>/board.py` → deterministic SLSQP + MILP functional-zone placement ready for Freerouting (`Specctra DSN`)
 
 
 ### 11.6 JLCPCB Fabrication Stackup & 50 Ω Microstrip Rules
@@ -1369,10 +1369,10 @@ The unified design modules (`src/trx_v4_base.py` extended by `src/trx_v4_ja2gqp_
 ### 11.7 JLCPCB PCBA Ordering & Release Verification
 
 - **Board & Finish:** 4-layer `85.6 × 54.0 mm`, `1.6 mm` thickness, stackup `JLC04161H-7628`, **ENIG** surface finish (recommended for `U_PA1` `0.4 mm` BGA-4 and `U_MCU1` `0.5 mm` QFN-48).
-- **PCBA Side & Files:** **Both Sides** assembly using `generated_<variant>/jlcpcb_out/` (Gerbers + `TRX_V4.drl`), `src/trx_v4_<variant>.py` (`186` parts / `184` CPL placed for `ja2gqp_pure`; `189` parts / `187` CPL placed for `unified_cell`; `TP_BOOT0`/`TP_FLT1` bare pads excluded).
+- **PCBA Side & Files:** **Both Sides** assembly using `generated_<variant>/jlcpcb_out/` (Gerbers + `TRX_V4.drl`), `src/trx_v4_<variant>/board.py` (`186` parts / `184` CPL placed for `ja2gqp_pure`; `189` parts / `187` CPL placed for `unified_cell`; `TP_BOOT0`/`TP_FLT1` bare pads excluded).
 - **THT & Specialty Parts:** `J_SWD1` (`C54570405`), `J_UART1` (`C49257`), `J_UI1` (`C37208`), and horizontal `J_KEY1` (`CUI SJ-3524-SMT-TR`, `C4992780`) include verified LCSC codes for JLCPCB wave soldering; confirm `1812` RF inductors (`L_MATCH1`, `L_MATCH2`, `L_CHOKE1`, `L_LPF_S2`, `L_LPF_S4`, `L_BPF1`) in JLCPCB's BOM matcher.
 - **JLCPCB Global Sourcing (Single-Run Turnkey Assembly):** All Basic/Extended parts are in LCSC warehouse stock; select **Global Sourcing** inside JLCPCB's BOM Matcher for `U_MCU1` (`STM32U375CEU6`, `C45338530`), `U_PA1` (`EPC2037`, `C5362207`), and `U_BLE1` (`BLE2U-C-ANT`, `C9900146207`, or LCSC pre-order / `CH9143` `C2887252`) so JLCPCB procures, machine-places, X-ray inspects, and ships all 5 assembled boards in a single combined PCBA run without consignment shipping.
-- **Pre-Checkout Gate:** `python3 tools/check_jlcpcb_package.py generated_<variant> src/trx_v4_<variant>.py` passes with **0 DRC errors** and **0 unconnected pads**; verify pin-1 orientation on `U_MCU1`–`U_USB_MUX1`, `J_USB1`, `J_TRRS1`, `J_OLED1`, and `D_VBUS_TVS1`–`D_USB_ESD1` in JLCPCB's 3D viewer before checkout.
+- **Pre-Checkout Gate:** `python3 tools/check_jlcpcb_package.py generated_<variant> src/trx_v4_<variant>/board.py` passes with **0 DRC errors** and **0 unconnected pads**; verify pin-1 orientation on `U_MCU1`–`U_USB_MUX1`, `J_USB1`, `J_TRRS1`, `J_OLED1`, and `D_VBUS_TVS1`–`D_USB_ESD1` in JLCPCB's 3D viewer before checkout.
 
 ## §12 REFERENCES
 
@@ -2030,7 +2030,7 @@ SWD, UART, USB, I²C, I/Q, TRRS, Key jack, OLED, VREF.
 
 # §29 NETWORK FILES — Complete
 
-The pin-level netlist files on disk (`src/trx_v4_ja2gqp_pure.py` and `src/trx_v4_unified_cell.py`) are **authoritative for V4 connectivity** (`src/v1.net` is derived from V4 by prefix substitution). V1.net is generated from V4.net by prefix substitution. The two `.dot` files are block diagrams for human review only; they do not generate BOM or CPL.
+The pin-level netlist files on disk (`src/trx_v4_ja2gqp_pure/board.py` and `src/trx_v4_unified_cell/board.py`) are **authoritative for V4 connectivity** (`src/v1.net` is derived from V4 by prefix substitution). V1.net is generated from V4.net by prefix substitution. The two `.dot` files are block diagrams for human review only; they do not generate BOM or CPL.
 
 ---
 
@@ -2038,7 +2038,7 @@ The pin-level netlist files on disk (`src/trx_v4_ja2gqp_pure.py` and `src/trx_v4
 
 | # | File | Purpose | Level | Authority |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | `src/trx_v4_ja2gqp_pure.py` / `src/trx_v4_unified_cell.py` | Production netlists on disk | pin-level | **Authoritative SSOT for V4 connectivity** |
+| 1 | `src/trx_v4_ja2gqp_pure/board.py` / `src/trx_v4_unified_cell/board.py` | Production netlists on disk | pin-level | **Authoritative SSOT for V4 connectivity** |
 | 2 | `src/v1.net` | Validation netlist | pin-level | Generated from V4.net |
 | 3 | `V4.dot` | Production block diagram | chip-level | Human review only |
 | 4 | `V1.dot` | Validation block diagram | chip-level | Human review only |
@@ -2053,7 +2053,7 @@ The pin-level netlist files on disk (`src/trx_v4_ja2gqp_pure.py` and `src/trx_v4
 
 ## 29.2 V4.net — Complete Pin-Level Netlist
 
-*(Canonical V4 pin-level netlists extracted to `src/trx_v4_ja2gqp_pure.py` and `src/trx_v4_unified_cell.py`)*
+*(Canonical V4 pin-level netlists extracted to `src/trx_v4_ja2gqp_pure/board.py` and `src/trx_v4_unified_cell/board.py`)*
 
 ---
 

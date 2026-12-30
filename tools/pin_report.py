@@ -99,7 +99,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("generated/pin_report.md"))
     args = ap.parse_args()
     design = load_design(args.design)
-    lib_dir = args.design.parent / str(design["library"].get("path", "library"))
+    lib_dir = args.design.parent / str(design["library"].get("path", "."))
     flat = board_netlist(data=design, src_dir=args.design.parent)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(

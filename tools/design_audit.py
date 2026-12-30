@@ -60,14 +60,14 @@ def check_spice_values(bom_p: Path) -> list[str]:
             }
             if "Sim.Params" not in props:
                 errs.append(
-                    f"[SPICE_VAL_MISSING] {bom_p.name}: {des} ({val}) failed SPICE value parse"
+                    f"[SPICE_VAL_MISSING] {bom_p.parent.name}: {des} ({val}) failed SPICE value parse"
                 )
             elif (
                 props.get("Sim.Device") == "C"
                 and props["Sim.Params"].replace(".", "").isdigit()
             ):
                 errs.append(
-                    f"[SPICE_VAL_UNIT] {bom_p.name}: {des} ({val}) parsed as {props['Sim.Params']}F (missing p/n/u prefix)"
+                    f"[SPICE_VAL_UNIT] {bom_p.parent.name}: {des} ({val}) parsed as {props['Sim.Params']}F (missing p/n/u prefix)"
                 )
     return errs
 
@@ -91,7 +91,7 @@ def check_spice_prefixes(bom_p: Path) -> list[str]:
             )
             if not eff.startswith(("R", "C", "L", "D")):
                 errs.append(
-                    f"[SPICE_PREFIX] {bom_p.name}: {des} exports as {eff!r} (invalid SPICE prefix)"
+                    f"[SPICE_PREFIX] {bom_p.parent.name}: {des} exports as {eff!r} (invalid SPICE prefix)"
                 )
     return errs
 
@@ -116,14 +116,14 @@ def check_footprint_libraries(bom_p: Path) -> list[str]:
         if lib_fp.startswith("Custom:"):
             if lib_fp not in custom_fps or not custom_fps[lib_fp].get("pads"):
                 errs.append(
-                    f"[CUSTOM_FP_MISSING] {bom_p.name}: {des} -> {lib_fp} missing from [footprints]"
+                    f"[CUSTOM_FP_MISSING] {bom_p.parent.name}: {des} -> {lib_fp} missing from [footprints]"
                 )
             continue
         lib, mod = lib_fp.split(":", 1)
         exact = KICAD_FP_DIR / f"{lib}.pretty" / f"{mod}.kicad_mod"
         if not exact.exists():
             errs.append(
-                f"[FP_MISSING] {bom_p.name}: {des} ({fp}) -> {lib_fp} not found in {KICAD_FP_DIR}"
+                f"[FP_MISSING] {bom_p.parent.name}: {des} ({fp}) -> {lib_fp} not found in {KICAD_FP_DIR}"
             )
     return errs
 
@@ -170,7 +170,7 @@ def check_netlist_and_ic_specs(bom_p: Path, gen_dir: Path) -> list[str]:
         + an.audit_ic_lcsc_mpns(data, bom, gen_dir)
         + an.audit_pa_supply_isolation(data, pin_to_net, net_to_pins)
     )
-    return [f"[NETLIST:{bom_p.stem}] {e}" for e in errs]
+    return [f"[NETLIST:{bom_p.parent.name}] {e}" for e in errs]
 
 
 def check_kicad_annotation_suffixes(bom_p: Path) -> list[str]:
@@ -182,7 +182,7 @@ def check_kicad_annotation_suffixes(bom_p: Path) -> list[str]:
         des = row["Designator"]
         if des and (not des[-1].isdigit()):
             errs.append(
-                f"[ANNOTATION_SUFFIX] {bom_p.name}: {des!r} must end with digits"
+                f"[ANNOTATION_SUFFIX] {bom_p.parent.name}: {des!r} must end with digits"
             )
     for net_name, toks in load_design(bom_p).get("nets", {}).items():
         for tok in toks:
@@ -190,7 +190,7 @@ def check_kicad_annotation_suffixes(bom_p: Path) -> list[str]:
                 ref = tok.split(".", 1).pop(0).strip()
                 if ref and (not ref[-1].isdigit()):
                     errs.append(
-                        f"[ANNOTATION_SUFFIX] {bom_p.name} [{net_name}]: {ref!r} must end with digits"
+                        f"[ANNOTATION_SUFFIX] {bom_p.parent.name} [{net_name}]: {ref!r} must end with digits"
                     )
     return sorted(set(errs))
 
@@ -258,11 +258,11 @@ def check_bom_sides(bom_p: Path) -> list[str]:
     for ref, pdef in load_design(bom_p).get("parts", {}).items():
         if isinstance(pdef, dict) and "side" in pdef:
             errs.append(
-                f"[PART_DIRECT_SIDE] {bom_p.name}: parts.{ref} specifies 'side' directly; declare side in [rules]"
+                f"[PART_DIRECT_SIDE] {bom_p.parent.name}: parts.{ref} specifies 'side' directly; declare side in [rules]"
             )
     errs.extend(
         [
-            f"[BOM_SIDE_VAL] {bom_p.name}: {r['Designator']} has invalid Side={r['Side']!r}"
+            f"[BOM_SIDE_VAL] {bom_p.parent.name}: {r['Designator']} has invalid Side={r['Side']!r}"
             for r in bom_rows(bom_p)
             if r["Designator"] and r["Side"] not in ("top", "bottom")
         ]
@@ -278,7 +278,7 @@ def check_floorplan_ssot(bom_p: Path) -> list[str]:
     brd = fp["board"]
     errs: list[str] = []
     if not (float(brd.get("width_mm", 0)) > 0 and float(brd.get("height_mm", 0)) > 0):
-        errs.append(f"[FLOORPLAN_DIMS] {bom_p.name}: invalid board dimensions")
+        errs.append(f"[FLOORPLAN_DIMS] {bom_p.parent.name}: invalid board dimensions")
     skip_macro = exception_refs(data=data, tag="macro", kind="skip")
     bom_sides = {
         r["Designator"]: r["Side"]
@@ -292,7 +292,7 @@ def check_floorplan_ssot(bom_p: Path) -> list[str]:
         for ref in plist:
             if ref in seen:
                 errs.append(
-                    f"[FLOORPLAN_DUP] {bom_p.name}: {ref!r} in {mname} and {seen[ref]}"
+                    f"[FLOORPLAN_DUP] {bom_p.parent.name}: {ref!r} in {mname} and {seen[ref]}"
                 )
             seen[ref] = f"macros.{mname}"
     for ref in rules:
@@ -306,35 +306,35 @@ def check_floorplan_ssot(bom_p: Path) -> list[str]:
     for ref, side in bom_sides.items():
         if side not in ("top", "bottom"):
             errs.append(
-                f"[FLOORPLAN_SIDE] {bom_p.name}: {ref} has invalid resolved side={side!r}"
+                f"[FLOORPLAN_SIDE] {bom_p.parent.name}: {ref} has invalid resolved side={side!r}"
             )
     errs.extend(
-        f"[FLOORPLAN_UNASSIGNED] {bom_p.name}: {r!r}"
+        f"[FLOORPLAN_UNASSIGNED] {bom_p.parent.name}: {r!r}"
         for r in sorted(set(bom_sides) - set(seen))
     )
     errs.extend(
-        f"[FLOORPLAN_EXTRA] {bom_p.name}: {r!r}"
+        f"[FLOORPLAN_EXTRA] {bom_p.parent.name}: {r!r}"
         for r in sorted(set(seen) - set(bom_sides))
     )
     for iname, idef in fp["isolation"].items():
         if not idef.get("emit") or not idef.get("susceptible"):
             errs.append(
-                f"[FLOORPLAN_ISO] {bom_p.name}: isolation.{iname} missing emit or susceptible"
+                f"[FLOORPLAN_ISO] {bom_p.parent.name}: isolation.{iname} missing emit or susceptible"
             )
     for nname, ndef in fp["net_rules"].items():
         if not ndef.get("nets"):
             errs.append(
-                f"[FLOORPLAN_NET_RULE] {bom_p.name}: net_rules.{nname} empty nets list"
+                f"[FLOORPLAN_NET_RULE] {bom_p.parent.name}: net_rules.{nname} empty nets list"
             )
     all_nets = set(data.get("nets", {}))
     for cname, cdef in data.get("net_classes", {}).items():
         unknown = sorted(set(cdef.get("nets", ())) - all_nets)
         if unknown:
             errs.append(
-                f"[NET_CLASS_UNKNOWN] {bom_p.name}: net_classes.{cname} unknown nets {unknown}"
+                f"[NET_CLASS_UNKNOWN] {bom_p.parent.name}: net_classes.{cname} unknown nets {unknown}"
             )
     errs.extend(
-        f"[RULE_NO_NAME] {bom_p.name}: rule missing name"
+        f"[RULE_NO_NAME] {bom_p.parent.name}: rule missing name"
         for rname in data.get("rules", ())
         if not str(rname).strip()
     )
@@ -358,13 +358,13 @@ def check_part_pinouts(bom_p: Path) -> list[str]:
             net = pin_to_net.get((ref, str(pin)), "")
             if not net:
                 errs.append(
-                    f"[PINOUT_UNCONNECTED] {bom_p.name}: {ref}.{pin} ({sig}) is unconnected"
+                    f"[PINOUT_UNCONNECTED] {bom_p.parent.name}: {ref}.{pin} ({sig}) is unconnected"
                 )
                 continue
             expected = aliases.get(str(sig).upper(), (str(sig).upper(),))
             if not any(tok in net.upper() for tok in expected):
                 errs.append(
-                    f"[PINOUT_MISMATCH] {bom_p.name}: {ref}.{pin} ({sig}) wired to {net!r}"
+                    f"[PINOUT_MISMATCH] {bom_p.parent.name}: {ref}.{pin} ({sig}) wired to {net!r}"
                 )
     return errs
 
@@ -405,7 +405,7 @@ def check_design_schema_coverage(bom_p: Path) -> list[str]:
     ignored = {"layer", "fab_rules", "applies_to", "type"}
     missing = sorted(k for k in declared - ignored if k not in tool_consts)
     return [
-        f"[UNIMPLEMENTED_design data_KEY] {bom_p.name}: key {k!r} declared in design data but never read in tools/*.py"
+        f"[UNIMPLEMENTED_design data_KEY] {bom_p.parent.name}: key {k!r} declared in design data but never read in tools/*.py"
         for k in missing
     ]
 
@@ -468,18 +468,20 @@ def check_design_rule_schemas(bom_p: Path) -> list[str]:
     errs: list[str] = []
     brd = fp_brd
     for k in sorted(accessed["brd"] - set(brd)):
-        errs.append(f"[SCHEMA_MISSING] {bom_p.name}: [board] missing {k!r}")
+        errs.append(f"[SCHEMA_MISSING] {bom_p.parent.name}: [board] missing {k!r}")
     for k in sorted(accessed["fr"] - set(brd.get("fab_rules", {}))):
-        errs.append(f"[SCHEMA_MISSING] {bom_p.name}: [board.fab_rules] missing {k!r}")
+        errs.append(
+            f"[SCHEMA_MISSING] {bom_p.parent.name}: [board.fab_rules] missing {k!r}"
+        )
     for k in sorted(accessed["star"] - star_keys):
         errs.append(
-            f"[SCHEMA_MISSING] {bom_p.name}: applies_to=['*'] rules missing {k!r}"
+            f"[SCHEMA_MISSING] {bom_p.parent.name}: applies_to=['*'] rules missing {k!r}"
         )
     for cname, cdef in data.get("net_classes", {}).items():
         if isinstance(cdef, dict):
             for k in sorted(accessed["cdef"] - set(cdef)):
                 errs.append(
-                    f"[SCHEMA_MISSING] {bom_p.name}: [net_classes.{cname}] missing {k!r}"
+                    f"[SCHEMA_MISSING] {bom_p.parent.name}: [net_classes.{cname}] missing {k!r}"
                 )
     for rname, rdef in data.get("rules", {}).items():
         if not isinstance(rdef, dict):
@@ -494,17 +496,17 @@ def check_design_rule_schemas(bom_p: Path) -> list[str]:
             )
             for k in sorted(req_at - (set(rdef) | star_keys)):
                 errs.append(
-                    f"[SCHEMA_MISSING] {bom_p.name}: rules.{rname} missing {k!r}"
+                    f"[SCHEMA_MISSING] {bom_p.parent.name}: rules.{rname} missing {k!r}"
                 )
         if rdef.get("type") == "supply_filter":
             for k in sorted(accessed["rdef_sf"] - set(rdef)):
                 errs.append(
-                    f"[SCHEMA_MISSING] {bom_p.name}: rules.{rname} missing {k!r}"
+                    f"[SCHEMA_MISSING] {bom_p.parent.name}: rules.{rname} missing {k!r}"
                 )
         if isinstance(rdef.get("keepout"), dict):
             for k in sorted(accessed["kd"] - set(rdef["keepout"])):
                 errs.append(
-                    f"[SCHEMA_MISSING] {bom_p.name}: rules.{rname}.keepout missing {k!r}"
+                    f"[SCHEMA_MISSING] {bom_p.parent.name}: rules.{rname}.keepout missing {k!r}"
                 )
     for rname, rdef in data.get("rules", {}).items():
         if not isinstance(rdef, dict):
@@ -521,7 +523,7 @@ def check_design_rule_schemas(bom_p: Path) -> list[str]:
                 )
                 if not ok:
                     errs.append(
-                        f"[RULE_TYPE_MISMATCH] {bom_p.name}: rules.{rname}.{bkey} has unexpected type {type(rdef[bkey]).__name__}"
+                        f"[RULE_TYPE_MISMATCH] {bom_p.parent.name}: rules.{rname}.{bkey} has unexpected type {type(rdef[bkey]).__name__}"
                     )
     return errs
 
@@ -556,7 +558,7 @@ def check_placement_sanity(bom_p: Path) -> list[str]:
             ref = tok.split(".", 1)[0].strip()
             if fps.get(ref, "").startswith("TestPoint:") and sides.get(ref) != req_side:
                 errs.append(
-                    f"[TP_WRONG_SIDE] {bom_p.name}: {ref} ({sides.get(ref)}) probes {nname} on {req_side}"
+                    f"[TP_WRONG_SIDE] {bom_p.parent.name}: {ref} ({sides.get(ref)}) probes {nname} on {req_side}"
                 )
     macros = fp["macros"]
     for rname, rdef in fp["rules"].items():
@@ -566,12 +568,12 @@ def check_placement_sanity(bom_p: Path) -> list[str]:
         fsides = {sides.get(r) for r in refs if r in sides}
         if len(fsides) > 1:
             errs.append(
-                f"[FLOW_CROSS_SIDE] {bom_p.name}: rules.{rname} flow mixes sides {sorted(s for s in fsides if s)}"
+                f"[FLOW_CROSS_SIDE] {bom_p.parent.name}: rules.{rname} flow mixes sides {sorted(s for s in fsides if s)}"
             )
         flow_refs = [r for r in refs if r in ic_set]
         if len(flow_refs) < 2:
             errs.append(
-                f"[FLOW_TOO_FEW_ICS] {bom_p.name}: rules.{rname} flow needs >=2 ICs, got {flow_refs}"
+                f"[FLOW_TOO_FEW_ICS] {bom_p.parent.name}: rules.{rname} flow needs >=2 ICs, got {flow_refs}"
             )
     return errs
 
@@ -621,7 +623,7 @@ def check_edge_overhang_and_self_guards(bom_p: Path) -> list[str]:
             if isinstance(rdef.get(bkey), dict):
                 for self_r in sorted(set(refs) & set(rdef[bkey])):
                     errs.append(
-                        f"[SELF_GUARD_RULE] {bom_p.name}: rules.{rname} constrains {self_r} against itself"
+                        f"[SELF_GUARD_RULE] {bom_p.parent.name}: rules.{rname} constrains {self_r} against itself"
                     )
         side_tok = str(rdef.get("at") or rdef.get("edge") or "").strip().upper()
         if side_tok not in ("N", "S", "E", "W"):
@@ -643,7 +645,7 @@ def check_edge_overhang_and_self_guards(bom_p: Path) -> list[str]:
             half = (h if side_tok in ("N", "S") else w) * 0.5
             if inset + 1e-06 < half + edge_min:
                 errs.append(
-                    f"[BOARD_EDGE_OVERHANG] {bom_p.name}: rules.{rname} places {ref} at {side_tok} with inset={inset:g}mm < half_span({half:g}mm) + edge_min({edge_min:g}mm)"
+                    f"[BOARD_EDGE_OVERHANG] {bom_p.parent.name}: rules.{rname} places {ref} at {side_tok} with inset={inset:g}mm < half_span({half:g}mm) + edge_min({edge_min:g}mm)"
                 )
     return errs
 
@@ -761,7 +763,7 @@ def check_lp_constraint_feasibility(bom_p: Path) -> list[str]:
             scfg=load_solver_cfg(fp),
         )
     except RuntimeError as exc:
-        return [f"[LP_INFEASIBLE] {bom_p.name}: {exc}"]
+        return [f"[LP_INFEASIBLE] {bom_p.parent.name}: {exc}"]
     return []
 
 
@@ -794,13 +796,13 @@ def check_rule_classification(bom_p: Path) -> list[str]:
         if rdef.get("type") or not isinstance(ap, list):
             continue
         errs.extend(
-            f"[RULE_BAD_TARGET] {bom_p.name}: rules.{rname} targets unknown {t!r}"
+            f"[RULE_BAD_TARGET] {bom_p.parent.name}: rules.{rname} targets unknown {t!r}"
             for t in ap
             if t not in known
         )
         if placement & set(rdef):
             errs.extend(
-                f"[RULE_UNROUTED] {bom_p.name}: rules.{rname} has placement keys but {t!r} never reaches the placer"
+                f"[RULE_UNROUTED] {bom_p.parent.name}: rules.{rname} has placement keys but {t!r} never reaches the placer"
                 for t in ap
                 if t not in views["rules"]
             )
@@ -815,18 +817,18 @@ def run_design_audit(boms: list[Path], out_md: Path | None = None) -> list[str]:
         data = load_design(tp)
         if str(data.get("schema_version", "")) != "2.0":
             all_errs.append(
-                f"[LEGACY_SCHEMA_VER] {tp.name}: schema_version must be '2.0'"
+                f"[LEGACY_SCHEMA_VER] {tp.parent.name}: schema_version must be '2.0'"
             )
         for k in ("planes", "stackup", "regions", "floorplan"):
             if k in data or (
                 isinstance(data.get("board"), dict) and k in data["board"]
             ):
                 all_errs.append(
-                    f"[LEGACY_SCHEMA_KEY] {tp.name}: legacy key {k!r} present in design data"
+                    f"[LEGACY_SCHEMA_KEY] {tp.parent.name}: legacy key {k!r} present in design data"
                 )
     for bom_p in boms:
-        parts = bom_p.stem.split("_", 2)
-        variant = bom_p.stem.removeprefix(parts[0] + "_" + parts[1] + "_")
+        parts = bom_p.parent.name.split("_", 2)
+        variant = bom_p.parent.name.removeprefix(parts[0] + "_" + parts[1] + "_")
         gen_dir = out_md.parent if out_md else Path(f"generated_{variant}")
         all_errs.extend(check_footprint_libraries(bom_p))
         all_errs.extend(
@@ -858,7 +860,7 @@ def main() -> None:
     errs = run_design_audit(boms, out_md)
     if errs:
         sys.exit("FOUND DESIGN AUDIT ISSUES:\n" + "\n".join(f"  - {e}" for e in errs))
-    msg = f"SUCCESS ({', '.join(b.name for b in boms)}): Zero design, footprint, netlist, or schema issues."
+    msg = f"SUCCESS ({', '.join(b.parent.name for b in boms)}): Zero design, footprint, netlist, or schema issues."
     if out_md:
         out_md.parent.mkdir(parents=True, exist_ok=True)
         out_md.write_text(f"# Design Audit\n\n- {msg}\n", encoding="utf-8")

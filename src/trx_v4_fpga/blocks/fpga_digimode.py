@@ -1,0 +1,1 @@
+../../library/blocks/fpga_digimode.py

@@ -15,7 +15,7 @@ def _find_design(cir_path: Path) -> Path:
 
     variant = cir_path.parent.name.removeprefix("generated_")
     for t in discover_designs():
-        if t.stem.endswith(variant):
+        if t.parent.name.endswith(variant):
             return t
     raise FileNotFoundError(f"No design matching variant {variant!r} for {cir_path}")
 
@@ -198,7 +198,7 @@ def main() -> None:
     ap.add_argument("--netlist", type=Path, action="append", default=[])
     ns = ap.parse_args()
     cirs = ns.netlist or [
-        Path(f"generated_{t.stem.split('_', 2)[-1]}")
+        Path(f"generated_{t.parent.name.split('_', 2)[-1]}")
         / f"{project_meta(load_design(t))['name']}.cir"
         for t in discover_designs()
     ]

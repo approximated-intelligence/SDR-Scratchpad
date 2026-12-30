@@ -173,7 +173,7 @@ def export_bom_csv(design_path: Path, out_csv: Path) -> None:
 def discover_designs(*, src_dir: Path = Path("src")) -> list[Path]:
     """Discovers all concrete variant design modules in src_dir: those with a variant, a library and a board."""
     found: list[Path] = []
-    for p in sorted(src_dir.glob("*.py")):
+    for p in sorted(src_dir.glob("*/board.py")):
         raw = _read_design(p)
         if "variant" not in raw:
             continue
@@ -359,7 +359,7 @@ LIBRARY_PART_KEYS: tuple[str, ...] = (
 def board_netlist(*, data: dict, src_dir: Path) -> FlatNetlist:
     """Compiles the design's library (top block, optional block replacements) into the flat board netlist."""
     lib = dict(data["library"])
-    defs = load_library(lib_dir=src_dir / str(lib.get("path", "library")))
+    defs = load_library(lib_dir=src_dir / str(lib.get("path", ".")))
     for old, new in dict(lib.get("replace", {})).items():
         if old not in defs or new not in defs:
             raise ValueError(

@@ -1,0 +1,1 @@
+../../library/parts/conn_hdr_2x05_1_27_smd.py

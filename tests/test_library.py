@@ -17,21 +17,23 @@ def test_library_loads_every_block() -> None:
     assert blocks <= set(defs)
 
 
-@pytest.mark.parametrize("design", discover_designs(src_dir=SRC), ids=lambda p: p.stem)
+@pytest.mark.parametrize(
+    "design", discover_designs(src_dir=SRC), ids=lambda p: p.parent.name
+)
 def test_board_is_erc_clean(design: Path) -> None:
-    flat = board_netlist(data=load_design(design), src_dir=SRC)
+    flat = board_netlist(data=load_design(design), src_dir=design.parent)
     assert flat.parts
     assert erc(flat=flat) == []
 
 
 def test_kicad_names() -> None:
-    nets = load_design(SRC / "trx_v4_usb5v.py")["nets"]
+    nets = load_design(SRC / "trx_v4_usb5v" / "board.py")["nets"]
     assert "/rx/mixer/i_p" in nets
     assert all(n.startswith("/") or n.isupper() for n in nets)
 
 
 def test_tayloe_samples_i_and_q_at_opposite_phases() -> None:
-    design = load_design(SRC / "trx_v4_usb5v.py")
+    design = load_design(SRC / "trx_v4_usb5v" / "board.py")
     ref = next(
         (
             r
@@ -56,7 +58,7 @@ def test_tayloe_samples_i_and_q_at_opposite_phases() -> None:
 
 
 def test_silkscreen_labels_come_from_the_blocks() -> None:
-    parts = load_design(SRC / "trx_v4_usb5v.py")["parts"].values()
+    parts = load_design(SRC / "trx_v4_usb5v" / "board.py")["parts"].values()
     pinouts, legends = (
         [p.get("pinouts") for p in parts],
         [p.get("legends") for p in parts],
@@ -81,7 +83,9 @@ def test_block_compiles_on_its_own(block: str) -> None:
     defs = load_library(lib_dir=SRC / "library")
     ports = dict(defs[block]).get("ports", {})
     defs["_test_top"] = {"u": {"part": block, **dict.fromkeys(ports, "global.NC")}}
-    footprints = _read_design(SRC / "trx_v4_base.py")["footprints"]
+    footprints = _read_design(SRC / "library" / "boards" / "trx_v4_base.py")[
+        "footprints"
+    ]
     flat = compile_design(
         defs=defs, top="_test_top", custom_fps=footprints, annotation={}
     )

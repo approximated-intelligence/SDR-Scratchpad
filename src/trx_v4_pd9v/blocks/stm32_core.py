@@ -1,0 +1,1 @@
+../../library/blocks/stm32_core.py

@@ -70,7 +70,9 @@ def parse_ssot(
         if p["Designator"] not in skip_net and p["Designator"] not in referenced
     ]
     if orphans:
-        raise ValueError(f"{bom_path.name}: parts missing from [nets]: {orphans}")
+        raise ValueError(
+            f"{bom_path.parent.name}: parts missing from [nets]: {orphans}"
+        )
     return (parts, nets)
 
 
