@@ -46,7 +46,11 @@ module sync_correlator #(
             for (i = 0; i < FRAME_LEN; i = i + 1) score_ring[i] <= {ACC_W{1'b0}};
         end else if (sym_valid && !scanning) begin
             cur_tone <= tone_idx; cur_pwr <= tone_pwr; k <= {SW{1'b0}}; scanning <= 1'b1;
-            score_ring[sym_cnt] <= {ACC_W{1'b0}};
+            if (sym_cnt == 0) begin
+                // a frame is searched circularly: scores start over with its first symbol
+                best_score <= {ACC_W{1'b0}}; best_offset <= {FW{1'b0}};
+                for (i = 0; i < FRAME_LEN; i = i + 1) score_ring[i] <= {ACC_W{1'b0}};
+            end
         end else if (scanning) begin
             if (tone_hit) begin
                 score_ring[cand_off] <= score_ring[cand_off] + {{(ACC_W-PWR_W){1'b0}}, cur_pwr};

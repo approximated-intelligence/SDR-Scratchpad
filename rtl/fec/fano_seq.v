@@ -63,16 +63,17 @@ module fano_seq #(
                     sr <= next_sr;
                     if (depth + 1'b1 == N_BITS[BW-1:0]) begin done <= 1'b1; st <= 2'd0; end
                     else begin
-                        if (path_m[depth] < thresh + $signed(16'd16)) thresh <= thresh + $signed(16'd16);
+                        // tighten only on the first visit, and only as far as the new metric allows
+                        if (path_m[depth] < thresh + $signed(16'd16) && cand_m >= thresh + $signed(16'd16)) thresh <= thresh + $signed(16'd16);
                         depth <= depth + 1'b1; branch_try[depth + 1'b1] <= 2'd0;
                     end
                 end else if (branch_try[depth] == 2'd0) begin
                     branch_try[depth] <= 2'd1;
-                end else if (depth > {BW{1'b0}}) begin
+                end else if (depth > {BW{1'b0}} && path_m[depth - 1'b1] >= thresh) begin
                     depth <= depth - 1'b1; sr <= {1'b0, sr[K_LEN-1:1]};
                     branch_try[depth - 1'b1] <= branch_try[depth - 1'b1] + 2'd1;
                 end else begin
-                    thresh <= thresh - $signed(16'd16); branch_try[0] <= 2'd0;
+                    thresh <= thresh - $signed(16'd16); branch_try[depth] <= 2'd0;
                 end
             end
             default: st <= 2'd0;

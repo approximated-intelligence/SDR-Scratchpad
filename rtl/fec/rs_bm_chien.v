@@ -33,7 +33,7 @@ module rs_bm_chien #(
     function [M_BITS-1:0] gf_mul;
         input [M_BITS-1:0] a, b;
         begin
-            gf_mul = (a == 0 || b == 0) ? {M_BITS{1'b0}} : gf_exp[gf_log[a] + gf_log[b]];
+            gf_mul = (a == 0 || b == 0) ? {M_BITS{1'b0}} : gf_exp[{1'b0, gf_log[a]} + {1'b0, gf_log[b]}];
         end
     endfunction
 
