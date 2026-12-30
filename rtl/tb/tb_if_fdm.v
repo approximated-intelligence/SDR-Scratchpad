@@ -5,7 +5,7 @@ module tb_if_fdm;
     reg ft_clk = 0;
     reg rst = 1;
     reg ft_txe_n = 0;
-    always #4 adc_clk = ~adc_clk;
+    always #6 adc_clk = ~adc_clk;
     always #3 clk = ~clk;
     always #5 ft_clk = ~ft_clk;
 
@@ -30,7 +30,7 @@ module tb_if_fdm;
     reg signed [13:0] b = 0;
     reg signed [13:0] c = 0;
 
-    if_fdm_streamer #(.N_ANT(3), .PAR_NULL(2), .BYPASS_BF(0), .OF_EXT_MEM(0), .LO_PERIOD(5), .DOWN(2), .N_DDC(15), .PAR_DDC(3), .L_SUM(32), .REC_AW(6)) dut (
+    if_fdm_streamer #(.N_ANT(3), .PAR_NULL(9), .BYPASS_BF(0), .OF_EXT_MEM(0), .LO_PERIOD(5), .DOWN(2), .N_DDC(15), .PAR_DDC(4), .L_SUM(32), .REC_AW(6)) dut (
         .adc_clk(adc_clk), .adc_a(a), .adc_b(b), .adc_c(c), .adc_or(3'd0),
         .clk(clk), .rst(rst), .ft_clk(ft_clk), .ft_txe_n(ft_txe_n), .ft_wr_n(ft_wr_n), .ft_data(ft_data),
         .s_awaddr(awaddr), .s_awvalid(awvalid), .s_awready(awready), .s_wdata(wdata), .s_wvalid(wvalid),
@@ -41,19 +41,19 @@ module tb_if_fdm;
 
     task axil_wr(input [15:0] addr, input [31:0] val);
         begin
-            @(negedge clk); awaddr <= addr; wdata <= val; awvalid <= 1; wvalid <= 1;
-            while (!awready) @(negedge clk);
-            awvalid <= 0; wvalid <= 0;
-            while (!bvalid) @(negedge clk);
+            @(negedge clk); awaddr = addr; wdata = val; awvalid = 1; wvalid = 1; #1;
+            while (!awready) begin @(negedge clk); #1; end
+            @(negedge clk); awvalid = 0; wvalid = 0;
+            while (bvalid) @(negedge clk);
         end
     endtask
 
     reg [31:0] rval;
     task axil_rd(input [15:0] addr);
         begin
-            @(negedge clk); araddr <= addr; arvalid <= 1;
-            while (!arready) @(negedge clk);
-            arvalid <= 0;
+            @(negedge clk); araddr = addr; arvalid = 1; #1;
+            while (!arready) begin @(negedge clk); #1; end
+            @(negedge clk); arvalid = 0;
             while (!rvalid) @(negedge clk);
             rval = rdata;
         end

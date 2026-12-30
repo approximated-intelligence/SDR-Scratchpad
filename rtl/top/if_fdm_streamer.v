@@ -52,17 +52,20 @@ module if_fdm_streamer #(
             .sum_valid(ps_vld[i]), .sum_tag(ps_tag[i]), .sum_done(`AT(i, 8'h3C)), .sums(ps[i]),
             .err_over(e_ov[i]), .err_ovf(e_of[i]), .err_drop(e_dr[i]));
     end endgenerate
+    // 0x208 marks the next word written to any tap or table port (0x200..0x21C) as word 0
+    reg tab_first;
+    always @(posedge clk) if (rst) tab_first <= 1'b0; else if (wr_en && pg == 8'h02 && wa < 6'd8) tab_first <= (wa == 6'd2);
     wire dvb_vld, dvb_qam_vld, dab_vld, dab_dq_vld; wire [31:0] dvb_s, dvb_r, dab_s, dab_r; wire [29:0] dvb_qam_w, dab_dq_w; wire [47:0] dvb_mer_err, dvb_mer_ref, dab_mer_err, dab_mer_ref;
-    ofdm_ref #(.EXT_MEM(OF_EXT_MEM), .TELEM(1)) u_dvb (.ext_we(), .ext_re(), .ext_waddr(), .ext_raddr(), .ext_wdata(), .ext_rdata(32'd0), .clk(clk), .rst(rst | ~dvb_run), .a_we(`AT(8'h02, 8'h00)), .b_we(`AT(8'h02, 8'h04)), .tap_first(`AT(8'h02, 8'h08)),
+    ofdm_ref #(.EXT_MEM(OF_EXT_MEM), .TELEM(1)) u_dvb (.ext_we(), .ext_re(), .ext_waddr(), .ext_raddr(), .ext_wdata(), .ext_rdata(32'd0), .clk(clk), .rst(rst | ~dvb_run), .a_we(`AT(8'h02, 8'h00)), .b_we(`AT(8'h02, 8'h04)), .tap_first(tab_first),
         .tap(wd[17:0]), .a_mult(18'sd32768), .a_sh(5'd15), .b_mult(18'sd32768), .b_sh(5'd15), .tw_we(`AT(8'h02, 8'h0C)), .eq_we(`AT(8'h02, 8'h10)),
-        .tab_first(`AT(8'h02, 8'h08)), .tab_a(18'd0), .tab_b(wd[17:0]), .run(dvb_run), .arm(`AT(8'h02, 8'h30)), .start(wd), .count(), .running(),
+        .tab_first(tab_first), .tab_a(18'd0), .tab_b(wd[17:0]), .run(dvb_run), .arm(`AT(8'h02, 8'h30)), .start(wd), .count(), .running(),
         .use_new(dvb_ctl[0]), .nco(dvb_nco), .sp0(dvb_ctl[4:3]), .dc_zero(dvb_ctl[1]), .track_clock(dvb_ctl[2]), .gc_go(1'b0), .gc_done(), .gc_adr(9'd0), .gc_re(), .gc_im(),
         .in_valid(b_vld[0] & run[0]), .in_re(s_re[0]), .in_im(s_im[0]), .out_valid(dvb_vld), .s(dvb_s), .r(dvb_r), .row_first(dvb_ctl[9:6]),
         .row_auto(dvb_ctl[5]), .row_done(1'b0), .row_valid(), .row_tag(), .row_adr(10'd0), .row_data(), .sym_valid(), .sym_tag(), .sym_phase(),
         .sym_slope(), .sym_stretch(), .sym_tps_neg(), .sym_distance(), .lost(), .ovf(), .qam_valid(dvb_qam_vld), .qam_word(dvb_qam_w), .mer_err_pwr(dvb_mer_err), .mer_ref_pwr(dvb_mer_ref));
-    dab_ofdm_ref #(.EXT_MEM(OF_EXT_MEM)) u_dab (.clk(clk), .rst(rst | ~dab_run), .a_we(`AT(8'h02, 8'h14)), .b_we(`AT(8'h02, 8'h18)), .tap_first(`AT(8'h02, 8'h08)),
+    dab_ofdm_ref #(.EXT_MEM(OF_EXT_MEM)) u_dab (.clk(clk), .rst(rst | ~dab_run), .a_we(`AT(8'h02, 8'h14)), .b_we(`AT(8'h02, 8'h18)), .tap_first(tab_first),
         .tap(wd[17:0]), .a_mult(18'sd32768), .a_sh(5'd15), .b_mult(18'sd32768), .b_sh(5'd15), .tw_we(`AT(8'h02, 8'h1C)), .eq_we(1'b0),
-        .tab_first(`AT(8'h02, 8'h08)), .tab_a(wd[17:0]), .tab_b(wd[31:14]), .run(dab_run), .arm(`AT(8'h02, 8'h20)), .start(32'd0), .count(), .running(),
+        .tab_first(tab_first), .tab_a(wd[17:0]), .tab_b(wd[31:14]), .run(dab_run), .arm(`AT(8'h02, 8'h20)), .start(32'd0), .count(), .running(),
         .use_new(1'b1), .nco(dab_nco), .null_thresh(dab_null_th), .sp0(2'd0), .dc_zero(1'b0), .track_clock(1'b0), .gc_go(1'b0), .gc_done(), .gc_adr(7'd0), .gc_re(), .gc_im(),
         .in_valid(b_vld[1] & run[1]), .in_re(s_re[1]), .in_im(s_im[1]), .out_valid(dab_vld), .s(dab_s), .r(dab_r), .row_first(4'd0),
         .row_auto(1'b0), .row_done(1'b0), .row_valid(), .row_tag(), .row_adr(8'd0), .row_data(), .sym_valid(), .sym_tag(), .sym_phase(),
