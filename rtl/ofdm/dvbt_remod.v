@@ -51,71 +51,6 @@ module dvbt_remod #
   output wire [47:0] mer_ref_pwr
 );
 
-  assign is_inv = st == INV;
-  wire f_busy0;wire f_busy1;wire f_ovf0;wire f_ovf1;
-  wire [35:0] q0;wire [35:0] q1;
-
-  fft_engine
-  #(
-    .LOG2_N(LOG2_N),
-    .W(18),
-    .HALV_F((LOG2_N - 1) / 2),
-    .HALV_I((LOG2_N + 3) / 2),
-    .EXT_MEM(EXT_MEM)
-  )
-  u_buf0
-  (
-    .clk(clk),
-    .rst(off),
-    .tw_we(tw_we),
-    .tw_first(tw_first),
-    .tw_cos(tab_a),
-    .tw_sin(tab_b),
-    .start(f_go & fill_b),
-    .inverse(is_inv),
-    .busy(f_busy0),
-    .we((~fill_b)? fw_we : w_we),
-    .waddr((~fill_b)? fw_adr : w_adr),
-    .wdata((~fill_b)? fw_data : w_data),
-    .raddr((~fill_b)? s_adr : r_adr),
-    .rev_raddr(1'b0),
-    .rdata(q0),
-    .ovf(f_ovf0)
-  );
-
-
-  fft_engine
-  #(
-    .LOG2_N(LOG2_N),
-    .W(18),
-    .HALV_F((LOG2_N - 1) / 2),
-    .HALV_I((LOG2_N + 3) / 2),
-    .EXT_MEM(EXT_MEM)
-  )
-  u_buf1
-  (
-    .clk(clk),
-    .rst(off),
-    .tw_we(tw_we),
-    .tw_first(tw_first),
-    .tw_cos(tab_a),
-    .tw_sin(tab_b),
-    .start(f_go & ~fill_b),
-    .inverse(is_inv),
-    .busy(f_busy1),
-    .we((fill_b)? fw_we : w_we),
-    .waddr((fill_b)? fw_adr : w_adr),
-    .wdata((fill_b)? fw_data : w_data),
-    .raddr((fill_b)? s_adr : r_adr),
-    .rev_raddr(1'b0),
-    .rdata(q1),
-    .ovf(f_ovf1)
-  );
-
-  assign f_busy = (fill_b)? f_busy0 : f_busy1;
-  assign f_ovf = f_ovf0 | f_ovf1;
-  assign d_word_mem = (fill_b)? q1 : q0;
-  assign m_word = (fill_b)? q0 : q1;
   localparam N = 1 << LOG2_N;
   localparam GUARD = N / 8;
   localparam EARLY = N / 32;
@@ -186,7 +121,7 @@ module dvbt_remod #
       acc_out <= base1 + moved;
       th_out <= th;
       step_out <= step;
-      phi <= th_1 + step(LOG2_N - 1) + step(LOG2_N - 5);
+      phi <= th_1 + (step <<< (LOG2_N - 1)) + (step <<< (LOG2_N - 5));
     end else begin
       acc_out <= acc_out + f_out;
       phi <= (c == CENTRE - 1)? th_out : phi + ((c < CENTRE)? step_out : step);
@@ -199,18 +134,15 @@ module dvbt_remod #
   reg fw_we;reg w_we;
   reg [LOG2_N-1:0] fw_adr;reg [LOG2_N-1:0] w_adr;
   reg [35:0] fw_data;reg [35:0] w_data;
-  genvar g;genvar h;
-  assign rd_fill = (fill_b)? rd[143:72] : rd[71:0];
-  assign rd_work = (fill_b)? rd[71:0] : rd[143:72];
+  wire [35:0] d_word_mem;
   wire [LOG2_N-1:0] c_adr;assign c_adr = (c < GUARD)? c + (N - GUARD) : 
                  (c >= SYM)? N - 1 : c - GUARD;
-  reg t0;reg t1;reg t0_on;reg t1_on;reg t0_fill;reg t0_early;reg t1_early;reg t0_tail;reg t1_tail;reg t1_par;
+  reg t0;reg t1;reg t0_on;reg t1_on;reg t0_fill;reg t0_early;reg t1_early;reg t0_tail;reg t1_tail;
   reg signed [15:0] z_re;reg signed [15:0] z_im;
   reg [31:0] ph_in;reg [31:0] ph_out;reg [31:0] ph_out_1;
   reg [EW-1:0] side_a;reg [EW-1:0] side_a1;
   wire [35:0] side_q;
-  wire [35:0] d_word;assign d_word = (t1_tail)? side_q : 
-                  (t1_par)? rd_fill[71:36] : rd_fill[35:0];
+  wire [35:0] d_word;assign d_word = (t1_tail)? side_q : d_word_mem;
 
   always @(posedge clk) begin
     t0 <= in_valid & ~rst;
@@ -228,7 +160,6 @@ module dvbt_remod #
     t1_on <= t0_on;
     t1_early <= t0_early;
     t1_tail <= t0_tail;
-    t1_par <= ^s_adr;
     ph_out_1 <= ph_out;
     side_a1 <= side_a;
   end
@@ -396,7 +327,6 @@ module dvbt_remod #
   reg a_act;reg a_pos;reg a_neg;reg a_known;reg a_tps;reg a_sgn;reg a_row;
   reg [KW-1:0] a_k;
   reg [31:0] a_pha;reg [31:0] a_phb;reg [31:0] a_pha_1;
-  reg par_1;
   wire [1:0] kind;assign kind = carrier(m1704);
   wire act;assign act = (b <= HALF) | (b >= N - HALF);
   wire scattered;assign scattered = m12 == { sp, 1'b0 } + sp;
@@ -416,7 +346,6 @@ module dvbt_remod #
     a_pha <= ph_a;
     a_phb <= ph_b;
     a_pha_1 <= a_pha;
-    par_1 <= ^r_adr;
     if(go) begin
       b <= { LOG2_N{ 1'b0 } };
       m12 <= 4'd0;
@@ -430,8 +359,8 @@ module dvbt_remod #
       m1704 <= (b_low | (m1704 == 11'd1703))? 11'd0 : m1704 + 1'b1;
       prbs <= (b_low)? 11'h7FF : { prbs[9:0], prbs[10] ^ prbs[8] };
       kn <= (b_low)? { KW{ 1'b0 } } : kn + 1'b1;
-      ph_a <= ph_a + inc_a - ((b_top)? inc_aLOG2_N : 32'sd0);
-      ph_b <= ph_b + inc_b - ((b_top)? inc_bLOG2_N : 32'sd0);
+      ph_a <= ph_a + inc_a - ((b_top)? (inc_a <<< LOG2_N) : 32'sd0);
+      ph_b <= ph_b + inc_b - ((b_top)? (inc_b <<< LOG2_N) : 32'sd0);
     end 
     if(st == FWD) begin
       ph_a <= -th;
@@ -446,7 +375,73 @@ module dvbt_remod #
   end
 
   reg signed [17:0] v_re;reg signed [17:0] v_im;
-  assign m_word = (par_1)? rd_work[71:36] : rd_work[35:0];
+  wire is_inv;assign is_inv = st == INV;
+  wire f_busy;wire f_ovf;
+  wire [35:0] m_word;
+  wire f_busy0;wire f_busy1;wire f_ovf0;wire f_ovf1;
+  wire [35:0] q0;wire [35:0] q1;
+
+  fft_engine
+  #(
+    .LOG2_N(LOG2_N),
+    .W(18),
+    .HALV_F((LOG2_N - 1) / 2),
+    .HALV_I((LOG2_N + 3) / 2),
+    .EXT_MEM(EXT_MEM)
+  )
+  u_buf0
+  (
+    .clk(clk),
+    .rst(off),
+    .tw_we(tw_we),
+    .tw_first(tw_first),
+    .tw_cos(tab_a),
+    .tw_sin(tab_b),
+    .start(f_go & fill_b),
+    .inverse(is_inv),
+    .busy(f_busy0),
+    .we((~fill_b)? fw_we : w_we),
+    .waddr((~fill_b)? fw_adr : w_adr),
+    .wdata((~fill_b)? fw_data : w_data),
+    .raddr((~fill_b)? s_adr : r_adr),
+    .rev_raddr(1'b0),
+    .rdata(q0),
+    .ovf(f_ovf0)
+  );
+
+
+  fft_engine
+  #(
+    .LOG2_N(LOG2_N),
+    .W(18),
+    .HALV_F((LOG2_N - 1) / 2),
+    .HALV_I((LOG2_N + 3) / 2),
+    .EXT_MEM(EXT_MEM)
+  )
+  u_buf1
+  (
+    .clk(clk),
+    .rst(off),
+    .tw_we(tw_we),
+    .tw_first(tw_first),
+    .tw_cos(tab_a),
+    .tw_sin(tab_b),
+    .start(f_go & ~fill_b),
+    .inverse(is_inv),
+    .busy(f_busy1),
+    .we((fill_b)? fw_we : w_we),
+    .waddr((fill_b)? fw_adr : w_adr),
+    .wdata((fill_b)? fw_data : w_data),
+    .raddr((fill_b)? s_adr : r_adr),
+    .rev_raddr(1'b0),
+    .rdata(q1),
+    .ovf(f_ovf1)
+  );
+
+  assign f_busy = (fill_b)? f_busy0 : f_busy1;
+  assign f_ovf = f_ovf0 | f_ovf1;
+  assign d_word_mem = (fill_b)? q1 : q0;
+  assign m_word = (fill_b)? q0 : q1;
   wire signed [21:0] ca_x;wire signed [21:0] ca_y;
   wire signed [23:0] ca_z;
 
@@ -835,7 +830,7 @@ module dvbt_remod #
     mu_p <= 51'sd0;
   end else begin
     if(mu_b[0]) mu_p <= mu_p + mu_a; 
-    mu_a <= mu_a1;
+    mu_a <= mu_a <<< 1;
     mu_b <= mu_b >> 1;
   end
 
@@ -943,7 +938,7 @@ module dvbt_remod #
           end 
         end 
         INV: if(~go & ~f_go & ~f_busy) st <= IDLE; 
-        default: @(*);
+        default: ;
       endcase
     end
   end

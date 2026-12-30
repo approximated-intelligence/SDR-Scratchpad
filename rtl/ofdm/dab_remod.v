@@ -25,7 +25,7 @@ module dab_remod #
   input [17:0] tab_b,
   input wire in_valid,
   input wire signed [15:0] in_re,
-  input [15:0] in_im,
+  input wire signed [15:0] in_im,
   output reg out_valid,
   output reg signed [15:0] out_re,
   output reg [15:0] out_im,
@@ -39,7 +39,7 @@ module dab_remod #
   output reg sym_valid,
   output reg [TAG_W-1:0] sym_tag,
   output wire [31:0] sym_phase,
-  output reg [TAG_W-1:0] sym_slope,
+  output wire [31:0] sym_slope,
   output wire [1:0] sym_stretch,
   output wire sym_tps_neg,
   output wire [39:0] sym_distance,
@@ -48,37 +48,9 @@ module dab_remod #
   output reg dqpsk_valid,
   output reg [29:0] dqpsk_word,
   output wire [47:0] mer_err_pwr,
-  output reg [29:0] mer_ref_pwr
+  output wire [47:0] mer_ref_pwr
 );
 
-
-  fft_engine
-  #(
-    .LOG2_N(LOG2_N),
-    .W(18),
-    .HALV_F(5),
-    .HALV_I(6),
-    .EXT_MEM(EXT_MEM)
-  )
-  u_fft
-  (
-    .clk(clk),
-    .rst(rst),
-    .tw_we(tw_we),
-    .tw_first(tw_first),
-    .tw_cos(tab_a),
-    .tw_sin(tab_b),
-    .start(f_start),
-    .inverse(f_inv),
-    .busy(f_busy),
-    .we(in_u | p_we),
-    .waddr((in_u)? u_adr : p_adr),
-    .wdata((in_u)? { in_re, 2'b00, in_im, 2'b00 } : p_wd),
-    .raddr(p_adr),
-    .rev_raddr(1'b0),
-    .rdata(cur),
-    .ovf(f_ovf)
-  );
 
   localparam N = 1 << LOG2_N;localparam GUARD = 504;localparam SYM_LEN = N + GUARD;localparam HALF = 768;localparam AW = LOG2_N - 1;
 
@@ -150,6 +122,35 @@ module dab_remod #
   wire [LOG2_N-1:0] k_rev;assign k_rev = bitrev(k[LOG2_N-1:0]);
   wire is_act;assign is_act = (k_rev >= 11'd1) && (k_rev <= HALF) || (k_rev >= N - HALF);
   wire [35:0] cur;
+
+  fft_engine
+  #(
+    .LOG2_N(LOG2_N),
+    .W(18),
+    .HALV_F(5),
+    .HALV_I(6),
+    .EXT_MEM(EXT_MEM)
+  )
+  u_fft
+  (
+    .clk(clk),
+    .rst(rst),
+    .tw_we(tw_we),
+    .tw_first(tw_first),
+    .tw_cos(tab_a),
+    .tw_sin(tab_b),
+    .start(f_start),
+    .inverse(f_inv),
+    .busy(f_busy),
+    .we(in_u | p_we),
+    .waddr((in_u)? u_adr : p_adr),
+    .wdata((in_u)? { in_re, 2'b00, in_im, 2'b00 } : p_wd),
+    .raddr(p_adr),
+    .rev_raddr(1'b0),
+    .rdata(cur),
+    .ovf(f_ovf)
+  );
+
   wire signed [17:0] cr_i;assign cr_i = cur[35:18];
   wire signed [17:0] ci_i;assign ci_i = cur[17:0];
   wire signed [17:0] pr;assign pr = prev_rd[35:18];
@@ -216,6 +217,7 @@ module dab_remod #
         end else scnt <= scnt + 12'd1;
       end 
       case(st)
+        3'd0: ;  // waits for a full symbol, started above
         3'd1: if(!f_start && !f_busy) begin
           k <= 0;
           p_adr <= 0;
