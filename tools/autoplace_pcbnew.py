@@ -6,7 +6,10 @@ from ssot import resolve_pin_legends
 for _p in ("/usr/lib/python3/dist-packages", "/usr/local/lib/python3/dist-packages"):
     if _p not in _sys.path:
         _sys.path.append(_p)
+from pathlib import Path
 from typing import NamedTuple
+
+import pcbnew
 
 from ssot import apply_jlcpcb_board_rules
 
@@ -96,6 +99,7 @@ class PlacerSpec(NamedTuple):
     solver_cfg: SolverCfg
     cache_path: Path
     strips: list[dict]
+    boxes: dict[str, tuple[tuple[int, float, float], ...]]
 
 
 def make_board_ctx(fp: dict, aisle_mm: float) -> BoardCtx:
@@ -234,11 +238,6 @@ def apply_design_keepouts_and_escapes(
             )
 
 
-from pathlib import Path
-
-import pcbnew
-
-
 def extract_rule_maps(
     fp: dict,
 ) -> tuple[dict[str, float], dict[str, tuple[float, ...]], dict[str, dict]]:
@@ -254,6 +253,13 @@ def extract_rule_maps(
         ref: (0.0, float(d["rot"]))
         for r, d in rules.items()
         if "rot" in d and float(d["rot"]) % 90.0 != 0.0
+        for ref in macros.get(r, [r])
+    }
+    rots |= {
+        ref: (float(d["rot"]),)
+        for r, d in rules.items()
+        if r != "*" and "rot" in d and float(d["rot"]) % 90.0 == 0.0
+        if not {"at", "edge"} & set(d)
         for ref in macros.get(r, [r])
     }
     keepouts = {
@@ -430,6 +436,7 @@ def add_plane_stitching_vias(
         and ld.get("type") == "plane"
         and (str(ld.get("net", "")) in fp_spec["board"]["pour_nets"])
     }
+    reach = plane_reach(fp_spec=fp_spec, ctx=ctx)
     for comp in board.GetFootprints():
         if comp.IsDNP():
             continue
@@ -467,6 +474,10 @@ def add_plane_stitching_vias(
                     and ctx.y0 + inset <= vy <= ctx.y1 - inset
                 ):
                     continue
+                if not any(
+                    a + via_w * 0.5 <= vx <= b - via_w * 0.5 for a, b in reach[nname]
+                ):
+                    continue
                 if any(
                     (
                         l <= vx <= r and t <= vy <= b
@@ -491,6 +502,20 @@ def add_plane_stitching_vias(
                 placed.append((vx, vy))
                 break
     return len(placed)
+
+
+def plane_reach(
+    *, fp_spec: dict, ctx: BoardCtx
+) -> dict[str, list[tuple[float, float]]]:
+    """Plane net -> the spans in x where a via meets copper of that net on an inner layer."""
+    from ssot import plane_areas
+
+    out: dict[str, list[tuple[float, float]]] = {}
+    for ldef in fp_spec["board"]["layer"].values():
+        if isinstance(ldef, dict) and ldef.get("type") == "plane":
+            for net, a, b in plane_areas(ldef=ldef, x0=ctx.x0, x1=ctx.x1, inset_mm=0.0):
+                out.setdefault(net, []).append((a, b))
+    return out
 
 
 def _keepout_rect(
@@ -1552,6 +1577,7 @@ def solve_slsqp_and_milp_layer(
         solver_cfg,
         cache_path,
         strips,
+        boxes,
     ) = spec
     import numpy as np
 
@@ -1570,7 +1596,7 @@ def solve_slsqp_and_milp_layer(
     eff_dim = {
         r: dims_by_deg[r].get(erails[r][1], dims_by_deg[r][0.0])
         if r in erails
-        else dims_by_deg[r][0.0]
+        else dims_by_deg[r][next(iter((rots or {}).get(r, (0.0,))))]
         for r in layer_refs
     }
     sx0, sy0, sx1, sy1 = (
@@ -1623,6 +1649,7 @@ def solve_slsqp_and_milp_layer(
     ub = np.array(
         [[sx1 - eff_dim[r][0] * 0.5, sy1 - eff_dim[r][1] * 0.5] for r in layer_refs]
     ).ravel()
+    limit_to_boxes(refs=layer_refs, dims=eff_dim, boxes=boxes, lb=lb, ub=ub)
     for idx_r, r in enumerate(layer_refs):
         if r not in erails:
             continue
@@ -2131,6 +2158,40 @@ def extract_edge_rails(
     return out
 
 
+def extract_boxes(
+    fp_path: Path, valid_refs: set[str]
+) -> dict[str, tuple[tuple[int, float, float], ...]]:
+    """Returns ref -> (axis, from, to) of the x_mm and y_mm rules: the whole part stays in that span, measured from
+    the top left corner of the board."""
+    from ssot import board_geometry
+
+    raw, macros, nrules = _normalized_rules(fp_path)
+    g = board_geometry(raw)
+    out: dict[str, tuple[tuple[int, float, float], ...]] = {}
+    for tgt, rdef in nrules.items():
+        spans = tuple(
+            (axis, g[org] + float(rdef[key][0]), g[org] + float(rdef[key][1]))
+            for axis, key, org in ((0, "x_mm", "x0"), (1, "y_mm", "y0"))
+            if key in rdef
+        )
+        for ref in macros.get(tgt, [tgt]) if spans else ():
+            if ref in valid_refs:
+                out[ref] = out.get(ref, ()) + spans
+    return out
+
+
+def limit_to_boxes(*, refs, dims, boxes, lb, ub) -> None:
+    """Narrows the solver bounds of the part centres to the x_mm and y_mm rules, in place."""
+    for i, ref in enumerate(refs):
+        for axis, lo, hi in boxes.get(ref, ()):
+            k, half = (2 * i + axis, dims[ref][axis] * 0.5)
+            lb[k], ub[k] = (max(lb[k], lo + half), min(ub[k], hi - half))
+            if lb[k] > ub[k]:
+                raise ValueError(
+                    f"{ref} does not fit between {lo:g} and {hi:g} mm ({'xy'[axis]})"
+                )
+
+
 def extract_ordering_constraints(
     fp_path: Path, valid_refs: set[str]
 ) -> list[tuple[str, str, str, float]]:
@@ -2185,6 +2246,33 @@ def load_floorplan_spec(
     )
 
 
+def block_cohesion_edges(
+    *, raw: dict, star: dict, ic_set: set[str], valid_refs: set[str]
+) -> list[tuple[str, str, float]]:
+    """Ties each part to the IC with the most pins in its own block, or to the other parts of a block without IC. A
+    macro of many blocks, such as a receiver channel, must not pull all its parts to a single IC."""
+    pins: dict[str, int] = {}
+    for toks in raw["nets"].values():
+        for tok in toks:
+            ref = tok.partition(".")[0]
+            pins[ref] = pins.get(ref, 0) + 1
+    blocks: dict[str, list[str]] = {}
+    for ref, block in raw["_block_of"].items():
+        if ref in valid_refs and block:
+            blocks.setdefault(block, []).append(ref)
+    out: list[tuple[str, str, float]] = []
+    for parts in blocks.values():
+        ics = [r for r in parts if r in ic_set]
+        if ics:
+            hub = max(ics, key=lambda r: pins.get(r, 0))
+            weight = float(star["macro_hub_weight"])
+            out.extend((hub, p, weight) for p in parts if p != hub)
+        else:
+            weight = float(star["macro_pair_weight"])
+            out.extend((a, b, weight) for a, b in itertools.combinations(parts, 2))
+    return out
+
+
 def extract_floorplan_edges(
     fp_path: Path, valid_refs: set[str]
 ) -> list[tuple[str, str, float]]:
@@ -2203,6 +2291,10 @@ def extract_floorplan_edges(
         for rb in rdef["max_mm"]
         if ra in valid_refs and rb in valid_refs
     ]
+    if fp["rules"]["*"].get("hub_per_block"):
+        return out + block_cohesion_edges(
+            raw=raw, star=fp["rules"]["*"], ic_set=ic_set, valid_refs=valid_refs
+        )
     for k, plist in fp["macros"].items():
         if k not in leaves:
             continue
@@ -2513,6 +2605,7 @@ def main() -> None:
             deg: measure_footprint(fp=fps[r], deg=deg, halo_mm=halos.get(r, 0.0))[2:]
             for deg in {
                 *rots.get(r, (0.0, 90.0, 180.0, 270.0)),
+                0.0,
                 *((edge_pins[r][1],) if r in edge_pins else ()),
             }
         }
@@ -2570,6 +2663,7 @@ def main() -> None:
             solver_cfg=load_solver_cfg(fp_spec),
             cache_path=out_pcb.with_suffix(".al_cache.json"),
             strips=edge_strips(raw_data),
+            boxes=extract_boxes(fp_design, set(fps)),
         ),
         _clr["edge_min_mm"],
     )

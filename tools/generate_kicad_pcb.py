@@ -6,7 +6,7 @@ faulthandler.enable()
 import sys
 from pathlib import Path
 
-from ssot import split_pin_token
+from ssot import plane_areas, split_pin_token
 
 for _p in ("/usr/lib/python3/dist-packages", "/usr/local/lib/python3/dist-packages"):
     if _p not in sys.path:
@@ -417,19 +417,22 @@ def build_pcb(
             if lid >= 0 and nname in net_items:
                 if not ldef["tracks"]:
                     board.SetLayerType(lid, pcbnew.LT_POWER)
-                z = pcbnew.ZONE(board)
-                z.SetLayer(lid)
-                z.SetNet(net_items[nname])
-                poly = z.Outline()
-                poly.NewOutline()
-                for px, py in (
-                    (x0 + edge_ins, y0 + edge_ins),
-                    (x1 - edge_ins, y0 + edge_ins),
-                    (x1 - edge_ins, y1 - edge_ins),
-                    (x0 + edge_ins, y1 - edge_ins),
+                for net, ax, bx in plane_areas(
+                    ldef=ldef, x0=x0, x1=x1, inset_mm=edge_ins
                 ):
-                    poly.Append(pcbnew.FromMM(px), pcbnew.FromMM(py))
-                board.Add(z)
+                    z = pcbnew.ZONE(board)
+                    z.SetLayer(lid)
+                    z.SetNet(net_items[net])
+                    poly = z.Outline()
+                    poly.NewOutline()
+                    for px, py in (
+                        (ax, y0 + edge_ins),
+                        (bx, y0 + edge_ins),
+                        (bx, y1 - edge_ins),
+                        (ax, y1 - edge_ins),
+                    ):
+                        poly.Append(pcbnew.FromMM(px), pcbnew.FromMM(py))
+                    board.Add(z)
     pcbnew.SaveBoard(str(out_path), board, True)
 
 

@@ -340,12 +340,21 @@ def import_ses(
             if (trk.GetEnd() - vpos).EuclideanNorm() <= snap_tol:
                 trk.SetEnd(vpos)
     match_net_group_lengths(board, design_path)
-    from ground_fills import add_grid_stitching, add_outer_pours
+    from ground_fills import (
+        add_grid_stitching,
+        add_outer_pours,
+        add_pad_vias,
+        add_track_fences,
+        refill_with_rules,
+    )
 
     poured = add_outer_pours(board, gf_data)
+    n_pad = add_pad_vias(board, gf_data)
+    n_fence = add_track_fences(board, gf_data)
     n_stitch = add_grid_stitching(board, gf_data)
     print(
-        f"Ground fills: pours on {poured}, {n_stitch} grid stitching vias", flush=True
+        f"Ground fills: pours on {poured}, {n_pad} vias at RF ground pads, {n_fence} fence vias, {n_stitch} grid stitching vias",
+        flush=True,
     )
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     apply_jlcpcb_board_rules(board, _fr)
@@ -360,6 +369,7 @@ def import_ses(
     pro_path.write_text(
         json.dumps({**pro_before, **pro_after}, indent=2) + "\n", encoding="utf-8"
     )
+    refill_with_rules(Path(out_pcb))
 
 
 def main() -> None:

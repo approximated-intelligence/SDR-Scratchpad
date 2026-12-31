@@ -200,7 +200,7 @@ def restrict_net_layers(board: pcbnew.BOARD, dsn_path: Path, data: dict) -> None
     its pads; plane nets and the board's declared crossings may use every routing layer, so a declared net with
     pads on one side may still hop. Fails on an undeclared net with pads on both sides, a declared net that is
     not on the board, or a side that is not planar. Adds the CLOSED body keepouts to the structure."""
-    from ssot import board_geometry
+    from ssot import board_geometry, class_spacings
 
     brd, parts = data["board"], dict(data["parts"])
     routing = [
@@ -244,6 +244,7 @@ def restrict_net_layers(board: pcbnew.BOARD, dsn_path: Path, data: dict) -> None
     if not isinstance(network, list):
         raise TypeError(f"{dsn_path}: (network ...) is not a list")
     out: list[SExpr] = [network[0]]
+    split: dict[str, list[str]] = {}
     for node in network[1:]:
         if not (isinstance(node, list) and node[0] == "class"):
             out.append(node)
@@ -262,6 +263,20 @@ def restrict_net_layers(board: pcbnew.BOARD, dsn_path: Path, data: dict) -> None
                 f"{str(node[1]).split(',')[0]}__{'_'.join(lyrs)}" if lyrs else node[1]
             )
             out.append(["class", name, *members, *circuit])
+            split.setdefault(str(node[1]).split(",")[0], []).append(str(name))
+    for _, a_side, b_side, rule in class_spacings(data):
+        if rule.get("outside_parts"):
+            continue  # the router knows no exception near a part, so only the design rule check looks at these
+        out += [
+            ["class_class", ["classes", a, b], ["rule", ["clearance", um]]]
+            for um in [f"{float(rule['spacing_mm']) * 1000:g}"]
+            for a, b in itertools.product(
+                *(
+                    [n for c in side for n in split.get(c, ())]
+                    for side in (a_side, b_side)
+                )
+            )
+        ]
     raw = raw[:start] + emit_sexpr(out) + raw[end:]
     _, s_end = node_span(raw, "structure")
     extra = "".join(

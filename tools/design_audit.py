@@ -654,9 +654,11 @@ def check_lp_constraint_feasibility(bom_p: Path) -> list[str]:
     """Verifies that all edge, at, and ordering rules form a mathematically feasible LP."""
     import numpy as np
     from autoplace_pcbnew import (
+        extract_boxes,
         extract_edge_rails,
         extract_ordering_constraints,
         extract_rigid_anchors,
+        limit_to_boxes,
         load_solver_cfg,
         solve_cassowary_lp,
     )
@@ -715,6 +717,7 @@ def check_lp_constraint_feasibility(bom_p: Path) -> list[str]:
             for r in mov
         ]
     ).ravel()
+    limit_to_boxes(refs=mov, dims=dims, boxes=extract_boxes(bom_p, valid), lb=lb, ub=ub)
     for i, r in enumerate(mov):
         if r in erails:
             ed, _, ins = erails[r]
@@ -749,6 +752,8 @@ def check_lp_constraint_feasibility(bom_p: Path) -> list[str]:
                     anchors[rb][:2],
                 )
             )
+    if not ord_links and (lb <= ub).all():
+        return []
     targets = np.tile([(g["x0"] + g["x1"]) * 0.5, (g["y0"] + g["y1"]) * 0.5], (n, 1))
     try:
         solve_cassowary_lp(
@@ -765,6 +770,34 @@ def check_lp_constraint_feasibility(bom_p: Path) -> list[str]:
     except RuntimeError as exc:
         return [f"[LP_INFEASIBLE] {bom_p.parent.name}: {exc}"]
     return []
+
+
+def check_plane_reach(bom_p: Path) -> list[str]:
+    """A plane with left_net has another net up to left_net_to_x_mm. Every part with a pin on the net of the plane needs
+    an x_mm rule that keeps it to the right of that, or its path in fed_by_tracks of the layer."""
+    data = load_design(bom_p)
+    start: dict[str, float] = {}
+    for rdef in data["rules"].values():
+        if (
+            "x_mm" in rdef
+            and not rdef.get("type")
+            and isinstance(rdef.get("applies_to"), list)
+        ):
+            for ref in rdef["applies_to"]:
+                start[ref] = max(start.get(ref, 0.0), float(rdef["x_mm"][0]))
+    errs: list[str] = []
+    for lname, ldef in data["board"]["layer"].items():
+        if "left_net" not in ldef:
+            continue
+        edge, by_track = float(ldef["left_net_to_x_mm"]), ldef.get("fed_by_tracks", [])
+        refs = {tok.partition(".")[0] for tok in data["nets"][ldef["net"]]}
+        errs += [
+            f"[PLANE_LOST] {bom_p.parent.name}: {ref} ({data['_block_of'][ref]}) needs {ldef['net']}, but {lname} is"
+            f" {ldef['left_net']} up to {edge:g} mm and nothing keeps it to the right of that"
+            for ref in sorted(refs - set(by_track))
+            if start.get(ref, 0.0) < edge
+        ]
+    return errs
 
 
 def check_rule_classification(bom_p: Path) -> list[str]:
@@ -789,12 +822,22 @@ def check_rule_classification(bom_p: Path) -> list[str]:
         "west_of",
         "inset_mm",
         "column",
+        "x_mm",
+        "y_mm",
     }
     errs: list[str] = []
+    spans: dict[tuple[str, str], str] = {}
     for rname, rdef in data.get("rules", {}).items():
         ap = rdef.get("applies_to")
         if rdef.get("type") or not isinstance(ap, list):
             continue
+        for key in {"x_mm", "y_mm"} & set(rdef):
+            for t in ap:
+                first = spans.setdefault((t, key), rname)
+                if first != rname:
+                    errs.append(
+                        f"[BOX_TWICE] {bom_p.parent.name}: rules.{first} and rules.{rname} both set {key} of {t!r}"
+                    )
         errs.extend(
             f"[RULE_BAD_TARGET] {bom_p.parent.name}: rules.{rname} targets unknown {t!r}"
             for t in ap
@@ -843,6 +886,7 @@ def run_design_audit(boms: list[Path], out_md: Path | None = None) -> list[str]:
         all_errs.extend(check_bom_sides(bom_p))
         all_errs.extend(check_floorplan_ssot(bom_p))
         all_errs.extend(check_rule_classification(bom_p))
+        all_errs.extend(check_plane_reach(bom_p))
         all_errs.extend(check_part_pinouts(bom_p))
         all_errs.extend(check_design_schema_coverage(bom_p))
         all_errs.extend(check_design_rule_schemas(bom_p))
