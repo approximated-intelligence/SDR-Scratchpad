@@ -181,7 +181,7 @@ def check_spec_match(
             if (
                 want is not None
                 and got is not None
-                and (abs(got - want) > max(0.025 * want, 1e-06))
+                and (abs(got - want) > 0.025 * want)
             ):
                 return f"{akey} mismatch (BOM={head} [{want:g}], JLCPCB={got_raw} [{got:g}])"
     if (
