@@ -15,6 +15,7 @@ C1 = CAP_100N_0402("100nF decoupling at U1 VDD")
 class U1(IC_MD_LRA371_H20):
     DATA = DATA.pinout("DATA", Role.SIGNAL)
     VDD = global_.RAIL.pinout("VDD", Role.PWR)
+    DVDD = global_.RAIL.pinout("DVDD", Role.PWR)
     CLK = CLK.pinout("CLK", Role.SIGNAL)
     SELECT = global_.GND.pinout("SELECT", Role.GND)
     GND = global_.GND.pinout("GND", Role.GND)
