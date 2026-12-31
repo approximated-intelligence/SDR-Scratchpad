@@ -14,7 +14,7 @@ LRCK = Port("word clock from FPGA")
 DOUT = Port("I2S serial data to FPGA")
 vinl_ac = Junction("AC-coupled VINL at PCM1808 2.5V bias")
 vinr_ac = Junction("AC-coupled VINR at PCM1808 2.5V bias")
-vref = Junction("VREF decoupling")
+adc_vref = Junction("VREF decoupling")
 scki_d = Junction("damped SCKI")
 bck_d = Junction("damped BCK")
 lrck_d = Junction("damped LRCK")
@@ -32,7 +32,7 @@ R_LRCK = RES_33R_0402("LRCK damping")
 
 @description("PCM1808PWR stereo 24-bit I2S ADC")
 class U1(IC_PCM1808PWR):
-    VREF = vref
+    VREF = adc_vref
     AGND = global_.GND
     VCC = global_.AUX5
     VDD = global_.ANALOG
@@ -53,8 +53,8 @@ c_acr = Chain("VINR AC coupling", VINR - C_AC_R - vinr_ac)
 c_av1 = Chain("AUX5 VCC bulk", global_.AUX5 - C_AV1 - global_.GND)
 c_av2 = Chain("AUX5 VCC decoupling", global_.AUX5 - C_AV2 - global_.GND)
 c_dv = Chain("ANALOG VDD decoupling", global_.ANALOG - C_DV - global_.GND)
-c_vr1 = Chain("VREF bulk", vref - C_VR1 - global_.GND)
-c_vr2 = Chain("VREF decoupling", vref - C_VR2 - global_.GND)
+c_vr1 = Chain("VREF bulk", adc_vref - C_VR1 - global_.GND)
+c_vr2 = Chain("VREF decoupling", adc_vref - C_VR2 - global_.GND)
 c_scki = Chain("SCKI damping", SCKI - R_SCKI - scki_d)
 c_bck = Chain("BCK damping", BCK - R_BCK - bck_d)
 c_lrck = Chain("LRCK damping", LRCK - R_LRCK - lrck_d)
