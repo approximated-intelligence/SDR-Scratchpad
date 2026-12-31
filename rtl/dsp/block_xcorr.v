@@ -1,11 +1,13 @@
+`default_nettype none
 // block_xcorr: c[b][l] = sum_t x[b*L_BLK + t] * conj(r[b*L_BLK + t - LAG_MIN - l]) for l = 0 .. N_LAGS-1.
 // Twin of the accumulation in fixed_block_xcorr_conv, fixed_causal_block_xcorr and _ecab_fixed_corr_jit.
 //
 // N_X signals x share one reference r (ECA: r and s against r gives R_xx and R_xy in one pass).
+// l_blk     length of the next block, 0 or more than L_BLK: L_BLK. Leave it at 0 with SUB_LEN or P.
 // SKIP      samples at the start of every block that are not accumulated (ECA: N_TAPS, else 0)
 // SUB_LEN,P staged accumulation of stream_xcorr_plan: partial sums of SUB_LEN samples, narrowed by P. P = 0: one stage.
 //
-// PAR lanes with 4 * N_X multipliers each: one sample takes T = ceil(N_LAGS / PAR) clocks (T >= 2).
+// PAR lanes with 4 * N_X multipliers each (MUL3 = 1: 3 * N_X, same result): one sample takes T = ceil(N_LAGS / PAR) clocks (T >= 2).
 // in_start marks the first sample of a frame; r counts as zero outside the frame of x. A frame is a whole number of
 // blocks (drop the remainder) and has at least N_LAGS samples. With LAG_MIN < 0 the last -LAG_MIN samples stay in the
 // module until as many samples of the next frame, or zeros sent with in_start, push them out.
@@ -25,11 +27,13 @@ module block_xcorr #(
     parameter ACC_W   = 54,
     parameter ROUND   = 1,
     parameter SAT     = 1,
+    parameter MUL3    = 0,
     parameter T       = (N_LAGS + PAR - 1) / PAR,
     parameter TW      = (T > 1) ? $clog2(T) : 1
 ) (
     input  wire                         clk,
     input  wire                         rst,
+    input  wire        [          31:0] l_blk,
     input  wire                         in_valid,
     output wire                         in_ready,
     input  wire                         in_start,
@@ -82,9 +86,15 @@ module block_xcorr #(
     wire xd_vld = xd[XT_W-1];
     wire xd_sof = xd[XT_W-2];
     reg [BW-1:0] idx_r, sub_r;
-    wire [BW-1:0] idx = (xd_sof | (idx_r == L_BLK)) ? {BW{1'b0}} : idx_r;
+    reg ended;
+    wire [BW-1:0] idx = (xd_sof | ended) ? {BW{1'b0}} : idx_r;
     wire [BW-1:0] sub = (idx == 0 | (sub_r == SUB_LEN)) ? {BW{1'b0}} : sub_r;
-    wire last_blk = (idx == L_BLK - 1);
+    // the length belongs to the whole block
+    reg [BW-1:0] len_q, len_r;
+    initial ended = 1'b1;
+    always @(posedge clk) if (take) len_q <= (l_blk != 0 && l_blk < L_BLK) ? l_blk[BW-1:0] : L_BLK;
+    wire [BW-1:0] len = (idx == 0) ? len_q : len_r;
+    wire last_blk = (idx == len - 1'b1);
 
     reg [TW-1:0] c, wp, ra;
     reg [2*N_X*X_W-1:0] xh;
@@ -97,11 +107,14 @@ module block_xcorr #(
             ra    <= {TW{1'b0}};
             idx_r <= {BW{1'b0}};
             sub_r <= {BW{1'b0}};
+            ended <= 1'b1;
         end else if (go) begin
             c     <= 1;
             wp    <= (wp == T_LAST) ? {TW{1'b0}} : wp + 1'b1;
             ra    <= (wp == 0) ? T_LAST : wp - 1'b1;
             idx_r <= idx + 1'b1;
+            len_r <= len;
+            ended <= last_blk;
             sub_r <= sub + 1'b1;
         end else if (c != 0) begin
             c  <= (c == T_LAST) ? {TW{1'b0}} : c + 1'b1;
@@ -162,29 +175,55 @@ module block_xcorr #(
                 .clk(clk), .we(go), .waddr(wp), .wdata(chain[p*D_W+:D_W]),
                 .re(c != 0), .raddr(ra), .rdata(rd)
             );
+            wire signed [X_W-1:0] rr_n = live ? cur[X_W+:X_W] : {X_W{1'b0}};
+            wire signed [X_W-1:0] ri_n = live ? cur[0+:X_W] : {X_W{1'b0}};
             reg signed [X_W-1:0] rr, ri;
+            reg signed [X_W:0] rs, rd_i;
             always @(posedge clk) begin
                 fresh <= chain[p*D_W+:D_W];
-                rr    <= live ? cur[X_W+:X_W] : {X_W{1'b0}};
-                ri    <= live ? cur[0+:X_W] : {X_W{1'b0}};
+                rr    <= rr_n;
+                ri    <= ri_n;
+                rs    <= rr_n + ri_n;
+                rd_i  <= rr_n - ri_n;
             end
 
             for (n = 0; n < N_X; n = n + 1) begin : sig
-                reg signed [X_W-1:0] xr, xi;
-                reg signed [2*X_W-1:0] a, b, d, e;
                 reg signed [2*X_W:0] t_re, t_im, u_re, u_im;
+                wire signed [X_W-1:0] xr_n = xh[(N_X+n)*X_W+:X_W];
+                wire signed [X_W-1:0] xi_n = xh[n*X_W+:X_W];
                 wire signed [ACC_W-1:0] m_re, m_im;
                 wire signed [ACC_W-1:0] s_re = (k_first[3] ? $signed({ACC_W{1'b0}}) : m_re) + u_re;
                 wire signed [ACC_W-1:0] s_im = (k_first[3] ? $signed({ACC_W{1'b0}}) : m_im) + u_im;
+                // x conj(r) = xr rr + xi ri + j (xi rr - xr ri)
+                if (MUL3 != 0) begin : mul3
+                    reg signed [X_W-1:0] xr, xi;
+                    reg signed [X_W:0] xs;
+                    reg signed [2*X_W:0] a, b, d;
+                    always @(posedge clk) begin
+                        xr   <= xr_n;
+                        xi   <= xi_n;
+                        xs   <= xr_n + xi_n;
+                        a    <= xs * rr;
+                        b    <= xi * rd_i;
+                        d    <= xr * rs;
+                        t_re <= a - b;
+                        t_im <= a - d;
+                    end
+                end else begin : mul4
+                    reg signed [X_W-1:0] xr, xi;
+                    reg signed [2*X_W-1:0] a, b, d, e;
+                    always @(posedge clk) begin
+                        xr   <= xr_n;
+                        xi   <= xi_n;
+                        a    <= xr * rr;
+                        b    <= xi * ri;
+                        d    <= xi * rr;
+                        e    <= xr * ri;
+                        t_re <= a + b;
+                        t_im <= d - e;
+                    end
+                end
                 always @(posedge clk) begin
-                    xr   <= xh[(N_X+n)*X_W+:X_W];
-                    xi   <= xh[n*X_W+:X_W];
-                    a    <= xr * rr;
-                    b    <= xi * ri;
-                    d    <= xi * rr;
-                    e    <= xr * ri;
-                    t_re <= a + b;
-                    t_im <= d - e;
                     u_re <= t_re;
                     u_im <= t_im;
                 end

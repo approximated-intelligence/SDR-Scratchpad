@@ -1,3 +1,4 @@
+`default_nettype none
 // beamformer: dual complex digital beamformer from two or three antennas, plus spatial covariance sums.
 // Twin of fixed_pair_null and pair_power_sums.
 //
@@ -10,7 +11,7 @@
 // 2 * PAR multipliers; a sample takes 2 * ceil(2 * N_ANT / PAR) + ceil(N_ANT * N_ANT / PAR) clocks: 12 for two antennas with
 // PAR = 1, 11 for three with PAR = 2. in_ready is low in between.
 //
-// Weights: 1.0 is 2**W_F. Write 4 * N_ANT words, first ws0 re, ws0 im, ws1 re, ..., then wr (w_first with the first one), then
+// Weights: 1.0 is 2**W_F. Write 4 * N_ANT words, first ws0 re, ws0 im, ws1 re, ..., then wr (w_addr counts them), then
 // commit: all change together between two samples. The canceller behind it has taps for the old beams then and needs two
 // blocks to follow. Reset gives s = z0, r = z1.
 // sum_valid: a set of block sum_tag waits, sum_done frees it; until then the sums of later blocks are dropped (sum_lost).
@@ -31,7 +32,8 @@ module beamformer #(
     input  wire                       rst,
     input  wire        [      31:0] l_sum_cfg,
     input  wire                       w_we,
-    input  wire                       w_first,
+    input  wire        [      15:0] w_addr,
+    output wire                       w_err,
     input  wire signed [     W_W-1:0] w,
     input  wire                       commit,
     input  wire                       in_valid,
@@ -63,14 +65,14 @@ module beamformer #(
     localparam [5:0] SH_C = W_F;
     localparam signed [W_W-1:0] ONE = 1 << W_F;
 
-    reg [LW-1:0] wk;
+    wire w_ok = w_addr < 2 * NP;
+    assign w_err = w_we & ~w_ok;
     reg signed [W_W-1:0] next[0:2*NP-1];
     reg signed [W_W-1:0] use_w[0:2*NP-1];
     reg pend;
     integer i;
     initial for (i = 0; i < 2 * NP; i = i + 1) next[i] = {W_W{1'b0}};
-    always @(posedge clk) if (w_we) next[w_first ? {LW{1'b0}} : wk] <= w;
-    always @(posedge clk) if (w_we) wk <= w_first ? 1 : wk + 1'b1;
+    always @(posedge clk) if (w_we & w_ok) next[w_addr[LW-1:0]] <= w;
 
     // clocks of a sample: TB for the real parts of both beams, TB for the imaginary parts, TS for the sums
     reg busy;
@@ -222,8 +224,9 @@ module beamformer #(
     reg signed [ACC_W-1:0] acc[0:N_SUM-1];
     reg end_smp;
     wire first = (n == 0);
-    wire [CW-1:0] sum_lim = (l_sum_cfg != 32'd0) ? (l_sum_cfg[CW-1:0] - 1'b1) : (L_SUM - 1);
-    wire last = end_smp & (n == sum_lim);
+    // L_SUM is the default and the longest block
+    wire [CW-1:0] sum_lim = (l_sum_cfg != 32'd0 && l_sum_cfg < L_SUM) ? (l_sum_cfg[CW-1:0] - 1'b1) : (L_SUM - 1);
+    wire last = end_smp & (n >= sum_lim);
     integer j;
     always @(posedge clk) begin
         for (j = 0; j < N_SUM; j = j + 1)

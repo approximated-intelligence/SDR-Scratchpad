@@ -1,10 +1,11 @@
+`default_nettype none
 // fir_complex: y[n] = sum_k h[k] x[n-k] with complex samples and taps, then gain_stage.
 // Twin of fixed_fir_conv (offset = -1) and, with ROUND = 2 and an unlimited middle word, of fixed_complex_fir.
 // For offset = o >= 0 feed N_TAPS-1-o zeros after the frame and drop as many leading outputs.
 //
-// PAR lanes with 4 multipliers each share the taps, so one sample takes T = ceil(N_TAPS / PAR) clocks (T >= 2).
+// PAR lanes with 4 multipliers each (MUL3 = 1: 3 of 25x18, same result) share the taps, so one sample takes T = ceil(N_TAPS / PAR) clocks (T >= 2).
 // in_start marks the first sample of a frame: older samples then count as zero. A frame needs at least N_TAPS samples.
-// Taps are double buffered: write h[0], h[1], ... into bank coef_bank (coef_first with h[0]), and the gain with gain_we;
+// Taps are double buffered: write h[0], h[1], ... into bank coef_bank (coef_addr = 0, 1, ...), and the gain with gain_we;
 // in_bank picks the bank for each sample. Do not write the bank in use.
 //
 // RAMP_F > 0: the taps move in 2**RAMP_F equal steps instead of jumping, without another multiplier. At a sample with in_turn
@@ -24,12 +25,14 @@ module fir_complex #(
     parameter ROUND  = 1,
     parameter SAT    = 1,
     parameter SYM    = 0,
-    parameter RAMP_F = 0
+    parameter RAMP_F = 0,
+    parameter MUL3   = 0
 ) (
     input  wire                     clk,
     input  wire                     rst,
     input  wire                     coef_we,
-    input  wire                     coef_first,
+    input  wire        [      15:0] coef_addr,
+    output wire                     coef_err,
     input  wire                     coef_bank,
     input  wire signed [COEF_W-1:0] coef_re,
     input  wire signed [COEF_W-1:0] coef_im,
@@ -90,6 +93,11 @@ module fir_complex #(
     end
 
     // tap loader
+    reg [15:0] cl_next;
+    initial cl_next = 16'd0;
+    wire coef_first = (coef_addr == 0);
+    wire cl_we = coef_we & (coef_first | coef_addr == cl_next) & (coef_addr < PAR * T);
+    assign coef_err = coef_we & ~cl_we;
     reg [LW-1:0] cl_lane, cl_lane_r;
     reg [TW-1:0] cl_t, cl_t_r;
     always @* begin
@@ -97,7 +105,8 @@ module fir_complex #(
         cl_t    = coef_first ? {TW{1'b0}} : cl_t_r;
     end
     always @(posedge clk)
-        if (coef_we) begin
+        if (cl_we) begin
+            cl_next   <= coef_addr + 1'b1;
             cl_t_r    <= (cl_t == T_LAST) ? {TW{1'b0}} : cl_t + 1'b1;
             cl_lane_r <= (cl_t == T_LAST) ? cl_lane + 1'b1 : cl_lane;
         end
@@ -158,7 +167,7 @@ module fir_complex #(
                 .re(c != 0), .raddr(ra), .rdata(rd)
             );
             ram_sdp #(.W(2 * COEF_W), .DEPTH(2 << TW), .AW(TW + 1)) u_h (
-                .clk(clk), .we(coef_we & (cl_lane == p)),
+                .clk(clk), .we(cl_we & (cl_lane == p)),
                 .waddr({coef_bank, cl_t}), .wdata({coef_re, coef_im}),
                 .re(scan), .raddr({take ? in_bank : bank, c}), .rdata(h)
             );
@@ -176,23 +185,48 @@ module fir_complex #(
                 assign h_use = h;
             end
 
-            reg signed [X_W-1:0] xr, xi;
-            reg signed [COEF_W-1:0] hr, hi;
-            reg signed [X_W+COEF_W-1:0] rr, ii, ri, ir;
             reg signed [P_W-1:0] s_re, s_im;
             wire live = (cur[D_W-1] == ep);
-            always @(posedge clk) begin
-                fresh <= chain[p*D_W+:D_W];
-                xr    <= live ? cur[X_W+:X_W] : {X_W{1'b0}};
-                xi    <= live ? cur[0+:X_W] : {X_W{1'b0}};
-                hr    <= h_use[COEF_W+:COEF_W];
-                hi    <= h_use[0+:COEF_W];
-                rr    <= xr * hr;
-                ii    <= xi * hi;
-                ri    <= xr * hi;
-                ir    <= xi * hr;
-                s_re  <= rr - ii;
-                s_im  <= ri + ir;
+            wire signed [X_W-1:0] xr_n = live ? cur[X_W+:X_W] : {X_W{1'b0}};
+            wire signed [X_W-1:0] xi_n = live ? cur[0+:X_W] : {X_W{1'b0}};
+            wire signed [COEF_W-1:0] hr_n = h_use[COEF_W+:COEF_W];
+            wire signed [COEF_W-1:0] hi_n = h_use[0+:COEF_W];
+            always @(posedge clk) fresh <= chain[p*D_W+:D_W];
+            if (MUL3 != 0) begin : mul3
+                reg signed [X_W-1:0] xr, xi;
+                reg signed [X_W:0] xs;
+                reg signed [COEF_W-1:0] hr;
+                reg signed [COEF_W:0] hs, hd;
+                reg signed [P_W-1:0] a, b, c;
+                always @(posedge clk) begin
+                    xr   <= xr_n;
+                    xi   <= xi_n;
+                    xs   <= xr_n + xi_n;
+                    hr   <= hr_n;
+                    hs   <= hr_n + hi_n;
+                    hd   <= hi_n - hr_n;
+                    a    <= xs * hr;
+                    b    <= xi * hs;
+                    c    <= xr * hd;
+                    s_re <= a - b;
+                    s_im <= a + c;
+                end
+            end else begin : mul4
+                reg signed [X_W-1:0] xr, xi;
+                reg signed [COEF_W-1:0] hr, hi;
+                reg signed [X_W+COEF_W-1:0] rr, ii, ri, ir;
+                always @(posedge clk) begin
+                    xr   <= xr_n;
+                    xi   <= xi_n;
+                    hr   <= hr_n;
+                    hi   <= hi_n;
+                    rr   <= xr * hr;
+                    ii   <= xi * hi;
+                    ri   <= xr * hi;
+                    ir   <= xi * hr;
+                    s_re <= rr - ii;
+                    s_im <= ri + ir;
+                end
             end
             assign lane_re[p*P_W+:P_W] = s_re;
             assign lane_im[p*P_W+:P_W] = s_im;

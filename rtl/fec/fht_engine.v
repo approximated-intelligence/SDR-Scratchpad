@@ -1,3 +1,4 @@
+`default_nettype none
 module fht_engine #(
     parameter LOG2_N = 6,
     parameter IN_W   = 16,

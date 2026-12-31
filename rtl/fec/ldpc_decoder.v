@@ -1,3 +1,4 @@
+`default_nettype none
 // ldpc_decoder: layered normalised min-sum (factor 3/4) for any parity-check matrix given as two ROMs.
 //
 // ROW_ROM holds, per check, the index one past its last edge; COL_ROM holds the bit number of every edge, check by check.
@@ -5,12 +6,14 @@
 // out_bit is the codeword. Decoding stops at the first codeword or after MAX_ITER iterations; load again before the next start.
 // Loads during busy are ignored. An iteration takes about 5 clocks per edge, the check after it 3 per edge. out_bit is
 // combinational. Checks may have 2 to 2**DEG_W bits.
+// Another code: write its tables (tab_sel = 0: ROW_ROM, 1: COL_ROM) and set n_chk. n_chk = 0 stands for N_CHK. The parameters are
+// the largest sizes; tab_err pulses when a word has no place.
 module ldpc_decoder #(
     parameter N_BITS   = 174,
     parameter N_CHK    = 83,
     parameter N_EDGE   = 522,
-    parameter ROW_ROM  = "data/rom/ft8_174_91_row_end.hex",
-    parameter COL_ROM  = "data/rom/ft8_174_91_edge_col.hex",
+    parameter ROW_ROM  = "ft8_174_91_row_end.hex",
+    parameter COL_ROM  = "ft8_174_91_edge_col.hex",
     parameter LLR_W    = 6,
     parameter POST_W   = 9,
     parameter MAX_ITER = 25,
@@ -19,6 +22,12 @@ module ldpc_decoder #(
 ) (
     input  wire                    clk,
     input  wire                    rst,
+    input  wire [$clog2(N_CHK+1)-1:0] n_chk,
+    input  wire                    tab_we,
+    input  wire                    tab_sel,
+    input  wire        [     15:0] tab_addr,
+    input  wire        [     15:0] tab_data,
+    output wire                    tab_err,
     input  wire                    llr_we,
     input  wire        [   AW-1:0] llr_addr,
     input  wire signed [LLR_W-1:0] llr_in,
@@ -43,6 +52,14 @@ module ldpc_decoder #(
         $readmemh(ROW_ROM, row_end);
         $readmemh(COL_ROM, col);
     end
+
+    wire tab_ok = ~busy & (tab_addr < (tab_sel ? N_EDGE : N_CHK));
+    assign tab_err = tab_we & ~tab_ok;
+    always @(posedge clk) begin
+        if (tab_we & tab_ok & ~tab_sel) row_end[tab_addr] <= tab_data[EW-1:0];
+        if (tab_we & tab_ok & tab_sel) col[tab_addr] <= tab_data[AW-1:0];
+    end
+    wire [CW-1:0] last_row = ((n_chk != 0 && n_chk < N_CHK) ? n_chk : N_CHK) - 1'b1;
 
     // posteriors, the message of every edge, and the hard decisions as flip-flops for the read port
     reg signed [POST_W-1:0] post[0:N_BITS-1];
@@ -189,7 +206,7 @@ module ldpc_decoder #(
                         row   <= {CW{1'b0}};
                         e     <= {EW{1'b0}};
                         e0    <= {EW{1'b0}};
-                    end else if (row == N_CHK - 1) begin
+                    end else if (row == last_row) begin
                         check <= 1'b1;
                         first <= 1'b0;
                         bad   <= 1'b0;

@@ -1,3 +1,4 @@
+`default_nettype none
 // sample_recorder: converter words without a break into a FIFO chip for the PC. For bench builds only.
 //
 // Every in_word goes out as {00, in_word}. The converter cannot wait. If the PC pauses for longer than the buffer lasts, words

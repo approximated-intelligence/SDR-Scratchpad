@@ -1,9 +1,10 @@
+`default_nettype none
 // fft_inplace: radix-2 FFT of 2**LOG2_N complex words that stay in one memory of two banks. Twin of fixed_fft_inplace.
 //
 // inverse = 0: natural order in, bit-reversed order out. inverse = 1: bit-reversed in, natural out. No reordering anywhere.
 // One butterfly per clock: LOG2_N * (N/2 + 13) clocks. HALV_F and HALV_I of the stages divide by two.
 // Word a is in bank ^a at address a >> 1, so the two words of a butterfly are always in different banks. Reads take one clock.
-// Twiddles: the processor loads cos and sin of the first quarter turn, N/4 words (tw_first with the first one).
+// Twiddles: the processor loads cos and sin of the first quarter turn, N/4 words (tw_addr is the index).
 module fft_inplace #(
     parameter LOG2_N = 13,
     parameter W      = 18,
@@ -13,7 +14,7 @@ module fft_inplace #(
     input  wire                clk,
     input  wire                rst,
     input  wire                tw_we,
-    input  wire                tw_first,
+    input  wire [        15:0] tw_addr,
     input  wire [         W-1:0] tw_cos,
     input  wire [         W-1:0] tw_sin,
     input  wire                start,
@@ -85,7 +86,7 @@ module fft_inplace #(
     wire [LOG2_N-1:0] hi = lo | ({{(LOG2_N - 1) {1'b0}}, 1'b1} << b);
     wire [LOG2_N-1:0] j = low << (LOG2_N - 1 - b);
 
-    reg [QW-1:0] ta, tl;
+    reg [QW-1:0] ta;
     reg [8:0] vld;
     reg par0, par1, far0, far1;
     wire [2*W-1:0] tw;
@@ -97,12 +98,11 @@ module fft_inplace #(
         par0 <= ^lo;
         far1 <= far0;
         par1 <= par0;
-        if (tw_we) tl <= (tw_first ? {QW{1'b0}} : tl) + 1'b1;
         if (rst) vld <= 9'd0;
         else vld <= {vld[7:0], busy & ~idle};
     end
     ram_sdp #(.W(2 * W), .DEPTH(N / 4), .AW(QW)) u_tw (
-        .clk(clk), .we(tw_we), .waddr(tw_first ? {QW{1'b0}} : tl), .wdata({tw_cos, tw_sin}), .re(1'b1), .raddr(ta),
+        .clk(clk), .we(tw_we & (tw_addr < N / 4)), .waddr(tw_addr[QW-1:0]), .wdata({tw_cos, tw_sin}), .re(1'b1), .raddr(ta),
         .rdata(tw)
     );
 
@@ -128,7 +128,7 @@ module fft_inplace #(
     end
     wire signed [W+1:0] m_re, m_im;
     wire m_vld, m_ovf;
-    complex_mul #(.X_W(W + 1), .W_W(W), .OUT_W(W + 2), .SH(W - 1), .ROUND(1), .SAT(1), .SYM(0)) u_mul (
+    complex_mul_round #(.X_W(W + 1), .W_W(W), .OUT_W(W + 2), .SH(W - 1), .ROUND(1), .SAT(1), .SYM(0)) u_mul (
         .clk(clk), .rst(rst), .in_valid(vld[3]), .x_re(q_re), .x_im(q_im), .w_re(v_re), .w_im(v_im), .out_valid(m_vld),
         .y_re(m_re), .y_im(m_im), .ovf(m_ovf)
     );

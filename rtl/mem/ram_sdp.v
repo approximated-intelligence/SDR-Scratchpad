@@ -1,3 +1,4 @@
+`default_nettype none
 // ram_sdp: one write port, one read port with a registered, held output. Contents start at zero.
 // Synthesis picks block RAM or LUT RAM from the size. Reading an address in the clock that writes it returns the old word.
 module ram_sdp #(
@@ -14,11 +15,14 @@ module ram_sdp #(
     output reg  [ W-1:0] rdata
 );
     reg [W-1:0] mem[0:DEPTH-1];
+    // the memories of the chips start at zero by themselves
+`ifndef SYNTHESIS
     integer i;
     initial begin
         for (i = 0; i < DEPTH; i = i + 1) mem[i] = {W{1'b0}};
         rdata = {W{1'b0}};
     end
+`endif
     always @(posedge clk) if (we) mem[waddr] <= wdata;
     always @(posedge clk) if (re) rdata <= mem[raddr];
 endmodule

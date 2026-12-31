@@ -1,0 +1,24 @@
+// ram_sdp: one write port, one read port with a registered, held output. Contents start at zero.
+// Synthesis picks block RAM or LUT RAM from the size. Reading an address in the clock that writes it returns the old word.
+module ram_sdp #(
+    parameter W     = 36,
+    parameter DEPTH = 512,
+    parameter AW    = (DEPTH > 1) ? $clog2(DEPTH) : 1
+) (
+    input  wire          clk,
+    input  wire          we,
+    input  wire [AW-1:0] waddr,
+    input  wire [ W-1:0] wdata,
+    input  wire          re,
+    input  wire [AW-1:0] raddr,
+    output reg  [ W-1:0] rdata
+);
+    reg [W-1:0] mem[0:DEPTH-1];
+    integer i;
+    initial begin
+        for (i = 0; i < DEPTH; i = i + 1) mem[i] = {W{1'b0}};
+        rdata = {W{1'b0}};
+    end
+    always @(posedge clk) if (we) mem[waddr] <= wdata;
+    always @(posedge clk) if (re) rdata <= mem[raddr];
+endmodule

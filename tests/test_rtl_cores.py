@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-ROM = ROOT / "data/rom"
+ROM = ROOT / "rtl/rom"
 N, K = 174, 91
 CLOCK = "reg clk = 0, rst = 1; always #5 clk = ~clk; integer i, j, f;"
 
@@ -28,7 +28,7 @@ def simulate(
     files = [*(str(ROOT / s) for s in sources), str(tmp_path / "bench.v")]
     subprocess.run(["iverilog", "-g2005", "-o", str(vvp), *files], check=True)
     run = subprocess.run(
-        ["vvp", str(vvp)], cwd=ROOT, check=True, capture_output=True, text=True
+        ["vvp", str(vvp)], cwd=ROM, check=True, capture_output=True, text=True
     )
     return [ln.split()[1:] for ln in run.stdout.splitlines() if ln.startswith("OUT")]
 
@@ -101,7 +101,7 @@ def test_ldpc_decoder(tmp_path: Path) -> None:
     bench = f"""module bench; {CLOCK}
     reg [5:0] stim[0:{llrs.size - 1}]; reg we = 0, go = 0; reg [7:0] a = 0; reg [5:0] d = 0;
     wire busy, done, ok, b; reg [{N - 1}:0] w;
-    ldpc_decoder #(.N_EDGE(539)) dut (.clk(clk), .rst(rst), .llr_we(we), .llr_addr(a), .llr_in(d), .start(go),
+    ldpc_decoder dut (.n_chk(7'd0), .tab_we(1'b0), .tab_sel(1'b0), .tab_addr(16'd0), .tab_data(16'd0), .tab_err(), .clk(clk), .rst(rst), .llr_we(we), .llr_addr(a), .llr_in(d), .start(go),
         .busy(busy), .done(done), .valid_cw(ok), .out_addr(a), .out_bit(b));
     initial begin
         $readmemh("STIM", stim); repeat (3) @(negedge clk); rst = 0;
@@ -139,9 +139,9 @@ def test_gauss_and_osd_match_the_model(tmp_path: Path) -> None:
     reg [5:0] stim[0:{llrs.size - 1}]; reg we = 0, go = 0, pv = 0; reg [7:0] a = 0; reg [5:0] d = 0;
     reg [{K - 1}:0] pat[0:3]; reg [{K - 1}:0] mask;
     wire busy, done, hb, rdy, cv; wire [7:0] sa, oc; wire [{K - 1}:0] sr; wire [14:0] sc; wire [{N - 1}:0] cw;
-    gf2_gauss g (.clk(clk), .rst(rst), .llr_we(we), .llr_addr(a), .llr_in(d), .start(go), .busy(busy), .done(done),
+    osd_basis g (.clk(clk), .rst(rst), .llr_we(we), .llr_addr(a), .llr_in(d), .start(go), .busy(busy), .done(done),
         .sys_addr(sa), .sys_row(sr), .hard_bit(hb), .ord_col(oc));
-    osd_decoder o (.clk(clk), .rst(rst), .llr_we(we), .llr_addr(a), .llr_in(d), .pat_valid(pv), .pat_mask(mask),
+    osd_reencode o (.clk(clk), .rst(rst), .llr_we(we), .llr_addr(a), .llr_in(d), .pat_valid(pv), .pat_mask(mask),
         .pat_ready(rdy), .cand_valid(cv), .cand_score(sc), .cand_cw(cw), .sys_addr(sa), .sys_row(sr), .ord_col(oc));
     initial begin
         {set_masks}
@@ -159,7 +159,7 @@ def test_gauss_and_osd_match_the_model(tmp_path: Path) -> None:
     end endmodule"""
     out = simulate(
         tmp_path=tmp_path,
-        sources=("rtl/fec/gf2_gauss.v", "rtl/fec/osd_decoder.v"),
+        sources=("rtl/fec/osd_basis.v", "rtl/fec/osd_reencode.v"),
         bench=bench,
         stimuli=lines,
     )
@@ -174,8 +174,23 @@ def test_gauss_and_osd_match_the_model(tmp_path: Path) -> None:
             assert int(score) == int(np.abs(llr)[want != (llr < 0)].sum())
 
 
-@pytest.mark.parametrize("n", [60, 288, 300])
-def test_fft_mixed_235(tmp_path: Path, n: int) -> None:
+def table_writes(*, n: int) -> str:
+    """The tables of length n as writes; the twiddles keep 16 of their 18 bits."""
+    out = []
+    for sel, name in enumerate(("stages", "tw", "rev")):
+        for i, w in enumerate((ROM / f"fft_{n}_{name}.hex").read_text().split()):
+            v = int(w, 16)
+            word = (v >> 20) << 16 | (v >> 2 & 0xFFFF) if name == "tw" else v
+            out.append(
+                f"twe = 1; sel = {sel}; ta = {i}; td = 32'd{word}; @(negedge clk);"
+            )
+    return "\n".join([*out, "twe = 0;"])
+
+
+@pytest.mark.parametrize(
+    ("n", "built"), [(60, 60), (288, 288), (300, 300), (60, 288), (120, 300)]
+)
+def test_fft_mixed_235(tmp_path: Path, n: int, built: int) -> None:
     rng = np.random.default_rng(n)
     t = np.arange(n)
     noise = rng.integers(-60000, 60000, (2, n)) + 1j * rng.integers(
@@ -186,7 +201,7 @@ def test_fft_mixed_235(tmp_path: Path, n: int) -> None:
     blocks = np.rint(np.array([*noise, tone, square]))
     stages = len((ROM / f"fft_{n}_stages.hex").read_text().split())
     roms = ", ".join(
-        f'.{p}_ROM("data/rom/fft_{n}_{s}.hex")'
+        f'.{p}_ROM("fft_{built}_{s}.hex")'
         for p, s in (
             ("STAGE", "stages"),
             ("TW", "tw"),
@@ -194,13 +209,18 @@ def test_fft_mixed_235(tmp_path: Path, n: int) -> None:
             ("KERN", "kernel"),
         )
     )
+    size = len((ROM / f"fft_{built}_stages.hex").read_text().split())
+    count, used, load = (0, 0, "") if n == built else (n, stages, table_writes(n=n))
     bench = f"""module bench; {CLOCK}
-    reg [35:0] stim[0:{blocks.size - 1}]; reg we = 0, go = 0, inv = 0; reg [$clog2({n})-1:0] a = 0; reg [35:0] d = 0;
+    reg twe = 0; reg [1:0] sel = 0; reg [15:0] ta = 0; reg [31:0] td = 0;
+    reg [35:0] stim[0:{blocks.size - 1}]; reg we = 0, go = 0, inv = 0; reg [$clog2({built})-1:0] a = 0; reg [35:0] d = 0;
     wire busy, done; wire signed [17:0] re, im;
-    fft_mixed_235 #(.N_FFT({n}), .N_STAGES({stages}), {roms}) dut (.clk(clk), .rst(rst), .in_valid(we), .in_addr(a),
+    fft_mixed_235 #(.N_FFT({built}), .N_STAGES({size}), {roms}) dut (.clk(clk), .rst(rst), .n_fft({count}), .n_stages({used}),
+        .tab_we(twe), .tab_sel(sel), .tab_addr(ta), .tab_data(td), .tab_err(), .in_valid(we), .in_addr(a),
         .in_re(d[35:18]), .in_im(d[17:0]), .start(go), .inverse(inv), .busy(busy), .done(done), .out_addr(a), .out_re(re), .out_im(im));
     initial begin
         $readmemh("STIM", stim); repeat (3) @(negedge clk); rst = 0;
+        {load}
         for (f = 0; f < {len(blocks)}; f = f + 1) begin
             for (i = 0; i < {n}; i = i + 1) begin we = 1; a = i; d = stim[f*{n}+i]; @(negedge clk); end
             we = 0;
@@ -223,4 +243,4 @@ def test_fft_mixed_235(tmp_path: Path, n: int) -> None:
     )
     got = np.array([int(r) + 1j * int(i) for r, i in out]).reshape(len(blocks), 2, n)
     want = np.stack((np.fft.fft(blocks) / n, np.fft.ifft(blocks)), axis=1)
-    assert np.abs(got - want).max() < 8
+    assert np.abs(got - want).max() < (8 if n == built else 12)

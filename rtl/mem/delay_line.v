@@ -1,3 +1,4 @@
+`default_nettype none
 // delay_line: q is d delayed by D enabled samples, registered (D = 0: a plain register). Contents start at zero.
 module delay_line #(
     parameter W = 32,

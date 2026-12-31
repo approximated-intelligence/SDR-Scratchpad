@@ -1,3 +1,4 @@
+`default_nettype none
 // ram_big: large memory supporting internal block RAM (EXT_MEM=0) or external memory bus pass-through (EXT_MEM=1).
 module ram_big #(
     parameter W       = 36,

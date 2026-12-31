@@ -1,80 +1,99 @@
-// viterbi_conv: parameterized rate-1/2 constraint-length K_LEN soft-decision Viterbi decoder.
+`default_nettype none
+// viterbi_conv: soft decision Viterbi decoder for every convolutional code up to constraint length K_LEN and rate 1/4.
+//
+// poly: one generator per coded bit, bit 0 = newest data bit, coded bit 0 in the lowest K_LEN bits. A shorter code leaves the
+// upper bits of its generators at 0. llr: one signed value per coded bit, positive = 0. Zero tells nothing: use it for
+// punctured bits and for the outputs that a code does not have.
+// One data bit per sym_valid. A bit comes out TB_LEN symbols after it went in. flush: the frame ended with K_LEN - 1 zeros, also for a shorter code; the last
+// TB_LEN bits come out one per clock while busy; the next frame then starts by itself. Wait for ~busy before the next symbol.
 module viterbi_conv #(
-    parameter K_LEN   = 5,
-    parameter [K_LEN-1:0] G0 = 5'h19,
-    parameter [K_LEN-1:0] G1 = 5'h17,
-    parameter SOFT_W  = 4,
-    parameter TB_LEN  = 32,
-    parameter N_ST    = 1 << (K_LEN - 1),
-    parameter ST_W    = K_LEN - 1,
-    parameter MET_W   = SOFT_W + 6,
-    parameter TB_W    = $clog2(TB_LEN)
+    parameter K_LEN  = 7,
+    parameter N_OUT  = 4,
+    parameter SOFT_W = 4,
+    parameter TB_LEN = 96
 ) (
     input  wire                    clk,
     input  wire                    rst,
     input  wire                    clr,
+    input  wire [ N_OUT*K_LEN-1:0] poly,
     input  wire                    sym_valid,
-    input  wire signed [SOFT_W-1:0] s0,
-    input  wire signed [SOFT_W-1:0] s1,
+    input  wire [N_OUT*SOFT_W-1:0] llr,
+    input  wire                    flush,
+    output wire                    busy,
     output reg                     bit_valid,
     output reg                     bit_out
 );
-    reg [MET_W-1:0] pm[0:N_ST-1], pm_next[0:N_ST-1];
-    reg [N_ST-1:0] tb_mem[0:TB_LEN-1];
-    reg [TB_W-1:0] wp;
+    localparam ST_W  = K_LEN - 1;
+    localparam N_ST  = 1 << ST_W;
+    localparam BM_W  = SOFT_W + $clog2(N_OUT) + 1;
+    localparam MET_W = BM_W + $clog2(K_LEN) + 2;
+    localparam CW    = $clog2(TB_LEN + 1);
 
-    function [1:0] branch_bits;
-        input [ST_W-1:0] prev_s;
-        input in_b;
-        reg [K_LEN-1:0] full_s;
-        begin
-            full_s = {in_b, prev_s};
-            branch_bits = {^(full_s & G0), ^(full_s & G1)};
-        end
-    endfunction
+    // state: the last ST_W data bits, bit 0 = newest
+    reg [MET_W-1:0] metric[0:N_ST-1];
+    reg [TB_LEN-1:0] path[0:N_ST-1];
+    reg [CW-1:0] fill, left;
+    assign busy = (left != 0);
 
-    function [MET_W-1:0] branch_dist;
-        input [1:0] exp_b;
-        input signed [SOFT_W-1:0] r0, r1;
-        reg [SOFT_W:0] u0, u1, d0, d1;
-        begin
-            u0 = {~r0[SOFT_W-1], r0[SOFT_W-2:0]};
-            u1 = {~r1[SOFT_W-1], r1[SOFT_W-2:0]};
-            d0 = exp_b[1] ? ({1'b0, {SOFT_W{1'b1}}} - u0) : u0;
-            d1 = exp_b[0] ? ({1'b0, {SOFT_W{1'b1}}} - u1) : u1;
-            branch_dist = {{(MET_W-SOFT_W-1){1'b0}}, d0} + {{(MET_W-SOFT_W-1){1'b0}}, d1};
+    // cost of every combination of coded bits: a one costs +soft, a zero costs -soft
+    wire signed [BM_W-1:0] cost[0:(1<<N_OUT)-1];
+    genvar g, b;
+    generate
+        for (g = 0; g < (1 << N_OUT); g = g + 1) begin : combo
+            wire signed [BM_W-1:0] part[0:N_OUT];
+            assign part[0] = {BM_W{1'b0}};
+            for (b = 0; b < N_OUT; b = b + 1) begin : add
+                wire signed [SOFT_W-1:0] s = llr[b*SOFT_W+:SOFT_W];
+                assign part[b+1] = ((g >> b) & 1) ? part[b] + s : part[b] - s;
+            end
+            assign cost[g] = part[N_OUT];
         end
-    endfunction
-
-    integer s, t;
-    reg [N_ST-1:0] dec_row;
-    reg [ST_W-1:0] best_s, tr_s;
-    reg [MET_W-1:0] best_m, m0, m1;
-    always @* begin
-        for (s = 0; s < N_ST; s = s + 1) begin
-            m0 = pm[{s[ST_W-2:0], 1'b0}] + branch_dist(branch_bits({s[ST_W-2:0], 1'b0}, s[ST_W-1]), s0, s1);
-            m1 = pm[{s[ST_W-2:0], 1'b1}] + branch_dist(branch_bits({s[ST_W-2:0], 1'b1}, s[ST_W-1]), s0, s1);
-            if (m0 <= m1) begin pm_next[s] = m0; dec_row[s] = 1'b0; end
-            else begin pm_next[s] = m1; dec_row[s] = 1'b1; end
+        for (g = 0; g < N_ST; g = g + 1) begin : state
+            localparam [ST_W-1:0] FROM0 = g >> 1;
+            localparam [ST_W-1:0] FROM1 = FROM0 | (1 << (ST_W - 1));
+            localparam [K_LEN-1:0] WORD0 = g;
+            localparam [K_LEN-1:0] WORD1 = g | (1 << ST_W);
+            wire [N_OUT-1:0] code0, code1;
+            for (b = 0; b < N_OUT; b = b + 1) begin : coded
+                assign code0[b] = ^(WORD0 & poly[b*K_LEN+:K_LEN]);
+                assign code1[b] = ^(WORD1 & poly[b*K_LEN+:K_LEN]);
+            end
+            wire signed [BM_W-1:0] cost0 = cost[code0], cost1 = cost[code1];
+            wire [MET_W-1:0] m0 = metric[FROM0] + {{(MET_W - BM_W) {cost0[BM_W-1]}}, cost0};
+            wire [MET_W-1:0] m1 = metric[FROM1] + {{(MET_W - BM_W) {cost1[BM_W-1]}}, cost1};
+            // metrics wrap around, only their difference counts
+            wire [MET_W-1:0] diff = m1 - m0;
+            wire take1 = diff[MET_W-1];
+            always @(posedge clk)
+                if (rst | clr | (left == 1)) metric[g] <= (g == 0) ? {MET_W{1'b0}} : {2'b01, {(MET_W - 2) {1'b0}}};
+                else if (sym_valid & ~busy) begin
+                    metric[g] <= take1 ? m1 : m0;
+                    path[g]   <= {take1 ? path[FROM1][TB_LEN-2:0] : path[FROM0][TB_LEN-2:0], (g % 2) == 1};
+                end else if (busy && g == 0) path[g] <= path[g] << 1;
         end
-        best_s = {ST_W{1'b0}}; best_m = pm_next[0];
-        for (s = 1; s < N_ST; s = s + 1) if (pm_next[s] < best_m) begin best_m = pm_next[s]; best_s = s[ST_W-1:0]; end
-    end
+    endgenerate
 
     always @(posedge clk) begin
         bit_valid <= 1'b0;
-        if (rst || clr) begin
-            wp <= {TB_W{1'b0}};
-            for (s = 0; s < N_ST; s = s + 1) pm[s] <= (s == 0) ? {MET_W{1'b0}} : {1'b0, {(MET_W-1){1'b1}}};
-            for (t = 0; t < TB_LEN; t = t + 1) tb_mem[t] <= {N_ST{1'b0}};
-        end else if (sym_valid) begin
-            for (s = 0; s < N_ST; s = s + 1) pm[s] <= pm_next[s];
-            tb_mem[wp] <= dec_row;
-            wp <= (wp == TB_LEN - 1) ? {TB_W{1'b0}} : wp + 1'b1;
-            tr_s = best_s;
-            for (t = 0; t < TB_LEN - 1; t = t + 1)
-                tr_s = {tr_s[ST_W-2:0], tb_mem[(wp + TB_LEN - t) % TB_LEN][tr_s]};
-            bit_out <= tr_s[ST_W-1]; bit_valid <= 1'b1;
+        if (rst | clr) begin
+            fill <= {CW{1'b0}};
+            left <= {CW{1'b0}};
+        end else if (busy) begin
+            left <= left - 1'b1;
+            // a frame shorter than TB_LEN leaves the upper places of the path empty
+            if (left <= fill) begin
+                bit_valid <= 1'b1;
+                bit_out   <= path[0][TB_LEN-1];
+            end
+            if (left == 1) fill <= {CW{1'b0}};
+        end else begin
+            if (sym_valid) begin
+                if (fill == TB_LEN) begin
+                    bit_valid <= 1'b1;
+                    bit_out   <= path[0][TB_LEN-1];
+                end else fill <= fill + 1'b1;
+            end
+            if (flush) left <= TB_LEN;
         end
     end
 endmodule

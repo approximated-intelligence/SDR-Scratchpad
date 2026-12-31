@@ -1,0 +1,12 @@
+# trx_v4_fpga: written by tools/gen_fpga_pins.py from src/library/blocks/fpga_digimode.py, do not edit
+set_io clk 25
+set_io i2s_bck 27
+set_io i2s_dout 31
+set_io i2s_lrck 28
+set_io i2s_scki 26
+set_io irq 23
+set_io spi_cs_n 16
+set_io spi_miso 14
+set_io spi_mosi 17
+set_io spi_sck 15
+set_frequency clk 24.576

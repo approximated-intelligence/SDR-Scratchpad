@@ -1,3 +1,4 @@
+`default_nettype none
 // resample_poly: rational UP/DOWN resampler, complex samples and real taps, then gain_stage.
 // Twin of fixed_resample_conv and, with an unlimited middle word and SYM = 1, of fixed_polyphase_rational_fir_1d.
 // Output m sits at m * DOWN + (N_TAPS-1)/2 on the UP-times finer grid; N_TAPS is odd.
@@ -6,7 +7,9 @@
 // in_last closes a frame: the module appends the zeros it needs, sends all (N*UP + DOWN/2) / DOWN outputs, pulses
 // frame_done and starts the next frame with cleared history. Never raise in_last to run as one endless stream.
 // A frame needs at least ceil(N_TAPS/UP) samples. Outputs have no back-pressure.
-// Taps: write h[0], h[1], ... and then zeros up to a multiple of UP (coef_first with h[0]) while no data flows.
+// FOLD = 1, only with UP = 1: for symmetric taps, h[k] = h[N_TAPS-1-k]. The two samples of a pair are added first, so T is only half as long with
+// the same multipliers (17 bits times 18). The second half of the taps is written as always, but not used.
+// Taps: write h[0], h[1], ... and then zeros up to a multiple of UP (coef_addr = 0, 1, ...) while no data flows.
 module resample_poly #(
     parameter UP     = 1,
     parameter DOWN   = 5,
@@ -21,12 +24,14 @@ module resample_poly #(
     parameter OUT_W  = 16,
     parameter ROUND  = 1,
     parameter SAT    = 1,
-    parameter SYM    = 0
+    parameter SYM    = 0,
+    parameter FOLD   = 0
 ) (
     input  wire                     clk,
     input  wire                     rst,
     input  wire                     coef_we,
-    input  wire                     coef_first,
+    input  wire        [       15:0] coef_addr,
+    output wire                     coef_err,
     input  wire signed [COEF_W-1:0] coef,
     input  wire signed [MULT_W-1:0] gain_mult,
     input  wire        [ SH2_W-1:0] gain_sh,
@@ -41,12 +46,13 @@ module resample_poly #(
     output wire                     frame_done,
     output wire                     ovf
 );
-    localparam KP = (N_TAPS + UP - 1) / UP;
+    localparam KP = (FOLD != 0) ? (N_TAPS + 1) / 2 : (N_TAPS + UP - 1) / UP;
     localparam T = (KP + PAR - 1) / PAR;
     localparam TW = (T > 1) ? $clog2(T) : 1;
     localparam LW = (PAR > 1) ? $clog2(PAR) : 1;
     localparam L = $clog2(PAR);
-    localparam AW = $clog2(PAR * T + DOWN + 4);
+    localparam SPAN = (FOLD != 0) ? N_TAPS : PAR * T;
+    localparam AW = $clog2(SPAN + DOWN + 4);
     localparam DEP = 1 << AW;
     localparam CD = UP * T;
     localparam CW = (CD > 1) ? $clog2(CD) : 1;
@@ -56,13 +62,13 @@ module resample_poly #(
     localparam RD = DOWN % UP;
     localparam NW = AW + $clog2(M / UP + DOWN + 2) + 2;
     localparam KW = $clog2(UP + DOWN) + NW + 2;
-    localparam P_W = X_W + COEF_W;
+    localparam P_W = X_W + COEF_W + (FOLD != 0);
     localparam S_W = P_W + L;
     localparam D_W = 2 * X_W + 1;
     localparam PIPE = 3 + L;
 
     localparam signed [NW-1:0] NEED0 = M / UP + 1;
-    localparam signed [NW-1:0] AHEAD = PAR * T - DEP;
+    localparam signed [NW-1:0] AHEAD = SPAN - DEP;
     localparam signed [KW-1:0] CRED0 = DOWN / 2;
     localparam signed [KW-1:0] CRED_IN = UP;
     localparam signed [KW-1:0] CRED_OUT = DOWN;
@@ -128,6 +134,14 @@ module resample_poly #(
     end
 
     // tap loader: word n = i * UP + r goes to lane i / T, address r * T + i % T
+    reg [15:0] cl_next;
+    initial cl_next = 16'd0;
+    wire coef_first = (coef_addr == 0);
+    wire cl_we = coef_we & (coef_first | coef_addr == cl_next) & (coef_addr < PAR * CD);
+    // the second half of symmetric taps
+    wire cl_rest = (FOLD != 0) & (coef_addr >= PAR * T) & (coef_addr < N_TAPS);
+    wire signed [COEF_W-1:0] coef_in = (FOLD != 0 && coef_addr > M) ? {COEF_W{1'b0}} : coef;
+    assign coef_err = coef_we & ~cl_we & ~cl_rest;
     reg [LW-1:0] cl_lane, cl_lane_r;
     reg [TW-1:0] cl_t, cl_t_r;
     reg [UW-1:0] cl_r, cl_r_r;
@@ -139,7 +153,8 @@ module resample_poly #(
         cl_a    = coef_first ? {CW{1'b0}} : cl_a_r;
     end
     always @(posedge clk)
-        if (coef_we) begin
+        if (cl_we) begin
+            cl_next   <= coef_addr + 1'b1;
             cl_lane_r <= cl_lane;
             cl_t_r    <= cl_t;
             if (cl_r == UP - 1) begin
@@ -182,20 +197,43 @@ module resample_poly #(
                 .re(scan), .raddr(bp - OFS - c), .rdata(x)
             );
             ram_sdp #(.W(COEF_W), .DEPTH(CD), .AW(CW)) u_h (
-                .clk(clk), .we(coef_we & (cl_lane == p)), .waddr(cl_a), .wdata(coef),
+                .clk(clk), .we(cl_we & (cl_lane == p)), .waddr(cl_a), .wdata(coef_in),
                 .re(scan), .raddr(cbase + c), .rdata(h)
             );
-            reg signed [X_W-1:0] xr, xi;
             reg signed [COEF_W-1:0] hq;
             reg signed [P_W-1:0] pr, pi;
             wire live = (x[D_W-1] == ep_s0);
-            always @(posedge clk) begin
-                xr <= live ? x[X_W+:X_W] : {X_W{1'b0}};
-                xi <= live ? x[0+:X_W] : {X_W{1'b0}};
-                hq <= h;
-                pr <= xr * hq;
-                pi <= xi * hq;
+            wire signed [X_W-1:0] a_re = live ? x[X_W+:X_W] : {X_W{1'b0}};
+            wire signed [X_W-1:0] a_im = live ? x[0+:X_W] : {X_W{1'b0}};
+            if (FOLD != 0) begin : pair
+                localparam [AW-1:0] FAR = N_TAPS - 1 - p * T;
+                wire [D_W-1:0] o;
+                reg middle;
+                ram_sdp #(.W(D_W), .DEPTH(DEP), .AW(AW)) u_o (
+                    .clk(clk), .we(wr & ~rst), .waddr(wp), .wdata({ep, pad ? {(2 * X_W) {1'b0}} : {in_re, in_im}}),
+                    .re(scan), .raddr(bp - FAR + c), .rdata(o)
+                );
+                wire pair_on = (o[D_W-1] == ep_s0) & ~middle;
+                wire signed [X_W-1:0] b_re = pair_on ? o[X_W+:X_W] : {X_W{1'b0}};
+                wire signed [X_W-1:0] b_im = pair_on ? o[0+:X_W] : {X_W{1'b0}};
+                reg signed [X_W:0] xr, xi;
+                always @(posedge clk) begin
+                    middle <= (p * T + c == M);
+                    xr     <= a_re + b_re;
+                    xi     <= a_im + b_im;
+                    pr     <= xr * hq;
+                    pi     <= xi * hq;
+                end
+            end else begin : single
+                reg signed [X_W-1:0] xr, xi;
+                always @(posedge clk) begin
+                    xr <= a_re;
+                    xi <= a_im;
+                    pr <= xr * hq;
+                    pi <= xi * hq;
+                end
             end
+            always @(posedge clk) hq <= h;
             assign lane_re[p*P_W+:P_W] = pr;
             assign lane_im[p*P_W+:P_W] = pi;
         end
@@ -238,4 +276,12 @@ module resample_poly #(
     assign out_valid = g_vld[3];
     assign frame_done = fd[PIPE+3];
     assign ovf = out_valid & (o_re | o_im);
+
+`ifndef SYNTHESIS
+    initial
+        if (FOLD != 0 && UP != 1) begin
+            $display("%m: FOLD needs UP = 1");
+            $finish;
+        end
+`endif
 endmodule

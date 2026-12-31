@@ -2,11 +2,12 @@ LIBRARY := $(wildcard src/library/parts/*.py src/library/blocks/*.py src/library
 FREEROUTING ?= ./third_party/freerouting-2.6.0-linux-x64/bin/freerouting
 
 TRX_BOARDS := usb5v pd9v fpga
-RX_BOARDS  := if_fdm_3 digital_3
+RX_BOARDS  := if_fdm_3 digital_3 if_fdm_4 digital_4 robust_3
 BOARDS     := $(TRX_BOARDS) $(RX_BOARDS)
 
-.PHONY: all links kicad10-audit resolve-bom verify-bom spice-verify $(BOARDS) clean code-audit design-audit rtl-sim rtl-synth
+.PHONY: all links kicad10-audit resolve-bom verify-bom spice-verify $(BOARDS) clean code-audit design-audit rtl-sim rtl-sim-slow rtl-synth rtl-bitstream rtl-pins
 .SECONDARY:
+.DELETE_ON_ERROR:
 
 all: $(BOARDS)
 
@@ -15,10 +16,13 @@ generated_pd9v/%      pd9v:      DESIGN := src/trx_v4_pd9v/board.py
 generated_fpga/%      fpga:      DESIGN := src/trx_v4_fpga/board.py
 generated_if_fdm_3/%  if_fdm_3:  DESIGN := src/rx_node_if_fdm_3/board.py
 generated_digital_3/% digital_3: DESIGN := src/rx_node_digital_3/board.py
+generated_if_fdm_4/%  if_fdm_4:  DESIGN := src/rx_node_if_fdm_4/board.py
+generated_digital_4/% digital_4: DESIGN := src/rx_node_digital_4/board.py
+generated_robust_3/%  robust_3:  DESIGN := src/rx_robust_3/board.py
 
 generated_usb5v/% generated_pd9v/% generated_fpga/% $(TRX_BOARDS): STEM := TRX_V4
-generated_if_fdm_3/% if_fdm_3:                                     STEM := RX_NODE_IF_FDM
-generated_digital_3/% digital_3:                                   STEM := RX_NODE
+generated_if_fdm_3/% generated_if_fdm_4/% if_fdm_3 if_fdm_4:       STEM := RX_NODE_IF_FDM
+generated_digital_3/% generated_digital_4/% generated_robust_3/% digital_3 digital_4 robust_3: STEM := RX_NODE
 
 $(TRX_BOARDS): %: generated_%/$(STEM).svg generated_%/placed_renders/top.png generated_%/placed_renders/bottom.png generated_%/renders/top.png generated_%/renders/bottom.png generated_%/UPLOAD/$(STEM)_gerbers.zip generated_%/UPLOAD/BOM.csv generated_%/UPLOAD/CPL.csv generated_%/UPLOAD/HOWTO.md generated_%/svg_layers/F_Cu.svg generated_%/svg_layers/In1_Cu.svg generated_%/svg_layers/In2_Cu.svg generated_%/svg_layers/B_Cu.svg
 $(RX_BOARDS):  %: generated_%/$(STEM).svg generated_%/placed_renders/top.png generated_%/placed_renders/bottom.png generated_%/renders/top.png generated_%/renders/bottom.png generated_%/UPLOAD/$(STEM)_gerbers.zip generated_%/UPLOAD/BOM.csv generated_%/UPLOAD/CPL.csv generated_%/UPLOAD/HOWTO.md generated_%/svg_layers/F_Cu.svg generated_%/svg_layers/B_Cu.svg
@@ -155,24 +159,53 @@ generated_%/UPLOAD/HOWTO.md: generated_%/jlcpcb_package_check.md src/*/board.py 
 generated_%/UPLOAD/$(STEM)_gerbers.zip: generated_%/jlcpcb_package_check.md generated_%/jlcpcb_out/$(STEM)-F_Cu.gtl generated_%/jlcpcb_out/$(STEM).drl tools/pack_gerbers.py Makefile
 	uv run python3 tools/pack_gerbers.py --out-zip $@ --jlcpcb-dir generated_$*/jlcpcb_out
 
-RTL_SRC := $(wildcard rtl/dsp/*.v rtl/mem/*.v rtl/ofdm/*.v rtl/io/*.v rtl/fec/*.v rtl/top/*.v)
-RTL_TB  := $(wildcard rtl/tb/*.v)
-RTL_TOPS := $(basename $(notdir $(RTL_TB)))
+RTL_LAYERS := arith mem io dsp fec rx core board
+RTL_SRC    := $(foreach d,$(RTL_LAYERS),$(wildcard rtl/$(d)/*.v))
+RTL_DATA   := $(wildcard rtl/rom/*)
+RTL_TESTS  := $(basename $(notdir $(wildcard tests/test_rtl_*.py tests/test_*_core.py tests/test_boards.py)))
+RTL_PINS   := $(sort rtl/board/trx_v4_fpga.pcf $(wildcard rtl/board/*.xdc))
+RTL_BOARDS := digital_3 digital_4 if_fdm_3 if_fdm_4 fpga
 
-rtl-sim: generated/rtl_sim.log
+rtl-sim:       $(RTL_TESTS:%=generated/%.log)
+rtl-sim-slow:  $(RTL_TESTS:%=generated/%_slow.log)
+rtl-synth:     generated/rtl_resources.md
+rtl-bitstream: generated_fpga/fpga.bin
+rtl-pins:      $(RTL_PINS)
 
-generated/rtl_sim.log: $(RTL_SRC) $(RTL_TB) Makefile
-	mkdir -p generated
-	for tb in $(RTL_TOPS); do iverilog -g2005 -s $$tb -o generated/$$tb.vvp $(RTL_SRC) $(RTL_TB) || exit 1; done
-	for tb in $(RTL_TOPS); do vvp generated/$$tb.vvp > generated/$$tb.log & done; wait
-	cat $(RTL_TOPS:%=generated/%.log) | tee $@
-	! grep -Fq 'FAIL' $@
-	test $$(grep -l 'PASS' $(RTL_TOPS:%=generated/%.log) | wc -l) -eq $(words $(RTL_TOPS))
+TOP_digital_3 := rx_node_digital_top
+TOP_digital_4 := rx_node_digital_top -set N_ANT 4
+TOP_if_fdm_3  := rx_node_if_fdm_top
+TOP_if_fdm_4  := rx_node_if_fdm_top -set N_ANT 4
+TOP_fpga      := trx_v4_fpga_top
+SYNTH_xc7     := synth_xilinx -family xc7 -flatten
+SYNTH_fpga    := synth_ice40 -device u -dsp -spram
 
-rtl-synth: rtl_synth_stats.jsonl
+# pytest leaves with 5 if a file has no test of that kind
+RTL_TEST = mkdir -p $(@D) && { uv run pytest -q -m "$(1)" $< > $@ || test $$? -eq 5; }
 
-rtl_synth_stats.jsonl: $(RTL_SRC) tools/synth_qrp_rtl.py Makefile
-	uv run python3 tools/synth_qrp_rtl.py
+generated/%_slow.log: tests/%.py tests/rtl_bench.py tests/rtl_bus.py $(RTL_SRC) $(RTL_DATA) Makefile
+	$(call RTL_TEST,slow)
+
+generated/%.log: tests/%.py tests/rtl_bench.py tests/rtl_bus.py $(RTL_SRC) $(RTL_DATA) Makefile
+	$(call RTL_TEST,not slow)
+
+# other blocks: make generated/fpga_digital_3.stat PARAMS="-set HAS 185", see HAS in broadcast_core
+generated_%/fpga.json generated/fpga_%.stat: $(RTL_SRC) $(RTL_DATA) Makefile
+	mkdir -p generated generated_$*
+	cd rtl/rom && yosys -Q -q -l $(CURDIR)/generated/fpga_$*.log -p "read_verilog $(RTL_SRC:rtl/%=../%); chparam $(wordlist 2,9,$(TOP_$*)) $(PARAMS) $(firstword $(TOP_$*)); $(or $(SYNTH_$*),$(SYNTH_xc7)) -top $(firstword $(TOP_$*)); write_json $(CURDIR)/generated_$*/fpga.json; tee -q -o $(CURDIR)/generated/fpga_$*.stat stat -json"
+
+generated/rtl_resources.md: $(RTL_BOARDS:%=generated/fpga_%.stat) tools/rtl_resources.py Makefile
+	mkdir -p $(@D)
+	uv run python3 tools/rtl_resources.py $(filter %.stat,$^) > $@
+
+generated_%/fpga.asc: generated_%/fpga.json rtl/board/trx_v4_fpga.pcf
+	nextpnr-ice40 --up5k --package sg48 --json $< --pcf $(word 2,$^) --asc $@
+
+generated_%/fpga.bin: generated_%/fpga.asc
+	icepack $< $@
+
+$(RTL_PINS) &: tools/gen_fpga_pins.py $(LIBRARY)
+	uv run python3 $<
 
 clean:
-	rm -rf generated $(foreach b,$(BOARDS),generated_$(b))
+	rm -rf generated $(foreach b,$(BOARDS) fpga,generated_$(b))

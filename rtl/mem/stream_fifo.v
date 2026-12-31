@@ -1,5 +1,7 @@
+`default_nettype none
 // stream_fifo: small first-in first-out buffer, one clock, output valid in the clock after the write.
 // lost pulses when a word arrives while the buffer is full; the word is dropped.
+// The memory is read with a clock, so it can be block RAM, the only memory of the iCE40.
 module stream_fifo #(
     parameter W  = 32,
     parameter AW = 3
@@ -21,8 +23,17 @@ module stream_fifo #(
     wire get = out_valid & out_ready;
     assign in_ready  = ~count[AW];
     assign out_valid = (count != 0);
-    assign out_data  = mem[rp];
-    always @(posedge clk) if (put) mem[wp] <= in_data;
+    wire [AW-1:0] rp_next = rp + get;
+    // a word written to the place that is read comes past the memory
+    reg past;
+    reg [W-1:0] mem_q, in_q;
+    assign out_data = past ? in_q : mem_q;
+    always @(posedge clk) begin
+        if (put) mem[wp] <= in_data;
+        mem_q <= mem[rp_next];
+        in_q  <= in_data;
+        past  <= put & (wp == rp_next);
+    end
     always @(posedge clk)
         if (rst) begin
             wp    <= {AW{1'b0}};

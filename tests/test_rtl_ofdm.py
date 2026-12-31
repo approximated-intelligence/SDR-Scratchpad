@@ -9,7 +9,9 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-RTL = sorted(p for d in ("dsp", "mem", "ofdm") for p in (ROOT / "rtl" / d).glob("*.v"))
+RTL = sorted(
+    p for d in ("arith", "dsp", "mem", "rx") for p in (ROOT / "rtl" / d).glob("*.v")
+)
 SYM = 2048 + 256
 CORDIC = 1.646760258
 GAIN = 2048 / 128 * CORDIC**2 / 2  # what the module puts out for one cell of size 1
@@ -17,14 +19,14 @@ pytestmark = pytest.mark.skipif(
     shutil.which("iverilog") is None, reason="needs iverilog"
 )
 
-DVBT = """dvbt_remod #(.LOG2_N(11)) dut (.clk(clk), .rst(rst), .run(run), .nco(32'd0), .sp0(2'd0), .dc_zero(1'b0),
-        .track_clock(1'b0), .tw_we(tw_we), .tw_first(first), .eq_we(eq_we), .eq_first(first), .tab_a(ta), .tab_b(tb),
+DVBT = """dvbt_remod #(.LOG2_N(11)) dut (.clk(clk), .rst(rst), .run(run), .qam(2'd2), .nco(32'd0), .sp0(2'd0), .dc_zero(1'b0),
+        .track_clock(1'b0), .tw_we(tw_we), .tw_addr(i[15:0]), .eq_we(eq_we), .eq_addr(i[15:0]), .tab_a(ta), .tab_b(tb),
         .in_valid(iv), .in_re(ir), .in_im(ii), .out_valid(ov), .out_re(qr), .out_im(qi), .row_first(4'd0),
         .row_auto(1'b0), .row_done(1'b0), .row_adr(8'd0), .late(late));"""
 
 TB = """
 module tb;
-    reg clk = 0, rst = 1, run = 0, tw_we = 0, eq_we = 0, first = 0, iv = 0;
+    reg clk = 0, rst = 1, run = 0, tw_we = 0, eq_we = 0, iv = 0;
     reg [17:0] ta = 0, tb = 0;
     reg signed [15:0] ir = 0, ii = 0;
     wire ov, late;
@@ -32,8 +34,8 @@ module tb;
     always #5 clk = ~clk;
     reg [35:0] tw[0:512-1], eq[0:1705-1];
     reg [31:0] x[0:6911-1];
-    INST
     integer i;
+    INST
     integer f;
     always @(negedge clk) if (ov) $fwrite(f, "%0d %0d\\n", qr, qi);
     always @(negedge clk) if (run && late === 1'b1) $fwrite(f, "late\\n");
@@ -43,11 +45,11 @@ module tb;
         repeat (4) @(negedge clk);
         rst = 0;
         for (i = 0; i < 512; i = i + 1) begin
-            tw_we = 1; first = (i == 0); {ta, tb} = tw[i]; @(negedge clk);
+            tw_we = 1; {ta, tb} = tw[i]; @(negedge clk);
         end
         tw_we = 0;
         for (i = 0; i < 1705; i = i + 1) begin
-            eq_we = 1; first = (i == 0); {ta, tb} = eq[i]; @(negedge clk);
+            eq_we = 1; {ta, tb} = eq[i]; @(negedge clk);
         end
         eq_we = 0; run = 1; @(negedge clk);
         for (i = 0; i < 6911; i = i + 1) begin
@@ -89,7 +91,7 @@ def simulate(*, tmp: Path, x: np.ndarray, eq: int) -> np.ndarray:
 
 def dvbt_cells(*, rng: np.random.Generator, count: int) -> np.ndarray:
     """2K symbols in units of half the 64-QAM grid, carriers -852 to 852, pilots and TPS as in EN 300 744."""
-    source = (ROOT / "rtl/ofdm/dvbt_remod.v").read_text(encoding="utf-8")
+    source = (ROOT / "rtl/rx/dvbt_remod.v").read_text(encoding="utf-8")
     pilots, tps = (
         [int(k) for k in re.findall(r"11'd(\d+)", m)]
         for m in re.findall(r"\n([^\n]*): carrier = 2'b(?:01|10);", source)

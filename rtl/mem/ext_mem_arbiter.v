@@ -1,8 +1,11 @@
-// ext_mem_arbiter: round-robin multi-port external memory arbiter with per-port base address offset.
+`default_nettype none
+// ext_mem_arbiter: several ports share one memory in turn. A port holds its request until req_gnt; a clock without it was refused.
+// req_rvalid says that req_rdata answers the read of this port, RD_LAT clocks after mem_re.
 module ext_mem_arbiter #(
     parameter N_PORTS = 2,
     parameter W       = 64,
     parameter AW      = 24,
+    parameter RD_LAT  = 1,
     parameter PW      = (N_PORTS > 1) ? $clog2(N_PORTS) : 1
 ) (
     input  wire                 clk,
@@ -12,7 +15,9 @@ module ext_mem_arbiter #(
     input  wire [N_PORTS*W-1:0] req_wdata,
     input  wire [N_PORTS-1:0]   req_re,
     input  wire [N_PORTS*AW-1:0] req_raddr,
+    output wire [N_PORTS-1:0]   req_gnt,
     output wire [N_PORTS*W-1:0] req_rdata,
+    output wire [N_PORTS-1:0]   req_rvalid,
     output reg                  mem_we,
     output reg  [AW-1:0]        mem_waddr,
     output reg  [W-1:0]         mem_wdata,
@@ -41,6 +46,12 @@ module ext_mem_arbiter #(
             assign req_rdata[g*W+:W] = mem_rdata;
         end
     endgenerate
+    assign req_gnt = (found & ~rst) ? ({{(N_PORTS - 1) {1'b0}}, 1'b1} << sel) : {N_PORTS{1'b0}};
+    reg [N_PORTS*(RD_LAT+1)-1:0] on_way;
+    assign req_rvalid = on_way[N_PORTS*RD_LAT+:N_PORTS];
+    always @(posedge clk)
+        if (rst) on_way <= {(N_PORTS * (RD_LAT + 1)) {1'b0}};
+        else on_way <= {on_way[N_PORTS*RD_LAT-1:0], req_gnt & req_re};
     always @(posedge clk) begin
         if (rst) begin
             rr     <= {PW{1'b0}};

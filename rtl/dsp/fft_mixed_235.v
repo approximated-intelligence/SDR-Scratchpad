@@ -1,3 +1,4 @@
+`default_nettype none
 // fft_mixed_235: FFT of any length 2**a 3**b 5**c, one butterfly at a time, with the ROMs of tools/gen_dsp_tables.py.
 //
 // Load N_FFT complex words in natural order, pulse start, wait for done, read in natural order one clock after out_addr. The loaded
@@ -5,19 +6,28 @@
 // each stage divides by its radix, so no stage can grow beyond the size of the largest input word.
 // STAGE_ROM: {radix[3:0], stride[13:0], tw_base[13:0]}. TW_ROM: {cos, sin}, 1.0 = 2**(W-2) - 1. REV_ROM: input order.
 // KERN_ROM: {cos, sin} of k/r turns divided by r, 1.0 = 2**(W-1), 2 words for radix 2, then 3 for radix 3, then 5 for radix 5.
+// Another length: write the tables (tab_sel = 0: STAGE_ROM, 1: TW_ROM as {cos, sin} of 16 bits, 2: REV_ROM) and set n_fft and
+// n_stages, 0 stands for the parameters, which are the largest sizes. KERN_ROM fits every length. tab_err: a word has no place.
 // One complex multiplier. A radix-r butterfly takes r**2 + r + 12 clocks. Loads during busy are ignored.
 module fft_mixed_235 #(
     parameter N_FFT     = 288,
     parameter N_STAGES  = 7,
-    parameter STAGE_ROM = "data/rom/fft_288_stages.hex",
-    parameter TW_ROM    = "data/rom/fft_288_tw.hex",
-    parameter REV_ROM   = "data/rom/fft_288_rev.hex",
-    parameter KERN_ROM  = "data/rom/fft_288_kernel.hex",
+    parameter STAGE_ROM = "fft_288_stages.hex",
+    parameter TW_ROM    = "fft_288_tw.hex",
+    parameter REV_ROM   = "fft_288_rev.hex",
+    parameter KERN_ROM  = "fft_288_kernel.hex",
     parameter W         = 18,
     parameter AW        = $clog2(N_FFT)
 ) (
     input  wire                clk,
     input  wire                rst,
+    input  wire        [  AW:0] n_fft,
+    input  wire        [   3:0] n_stages,
+    input  wire                tab_we,
+    input  wire        [   1:0] tab_sel,
+    input  wire        [  15:0] tab_addr,
+    input  wire        [  31:0] tab_data,
+    output wire                tab_err,
     input  wire                in_valid,
     input  wire        [AW-1:0] in_addr,
     input  wire signed [ W-1:0] in_re,
@@ -34,6 +44,7 @@ module fft_mixed_235 #(
     localparam AM = 2 * W + 4;
     localparam [2:0] IDLE = 0, SETUP = 1, LOAD = 2, DRAIN = 3, CALC = 4, FLUSH = 5, STEP = 6;
 
+    reg [2:0] st;
     reg [31:0] stage_rom[0:N_STAGES-1];
     reg [2*W-1:0] tw_rom[0:N_FFT-2];
     reg [AW-1:0] rev_rom[0:N_FFT-1];
@@ -45,10 +56,21 @@ module fft_mixed_235 #(
         $readmemh(KERN_ROM, kern_rom);
     end
 
+    localparam [W-17:0] HALF = 1 << (W - 17);
+    wire tab_ok = (st == IDLE) & ((tab_sel == 2'd0) ? tab_addr < N_STAGES : (tab_sel == 2'd1) ? tab_addr < N_FFT - 1 : (tab_sel == 2'd2) & (tab_addr < N_FFT));
+    assign tab_err = tab_we & ~tab_ok;
+    always @(posedge clk) begin
+        if (tab_we & tab_ok & (tab_sel == 2'd0)) stage_rom[tab_addr] <= tab_data;
+        if (tab_we & tab_ok & (tab_sel == 2'd1)) tw_rom[tab_addr] <= {tab_data[31:16], HALF, tab_data[15:0], HALF};
+        if (tab_we & tab_ok & (tab_sel == 2'd2)) rev_rom[tab_addr] <= tab_data[AW-1:0];
+    end
+    wire [AW:0] length = (n_fft != 0 && n_fft < N_FFT) ? n_fft : N_FFT;
+    wire [SW-1:0] last_stage = ((n_stages != 0 && n_stages < N_STAGES) ? n_stages : N_STAGES) - 1'b1;
+
     reg [2*W-1:0] src[0:N_FFT-1];
     reg [2*W-1:0] work[0:N_FFT-1];
 
-    reg [2:0] st, w;
+    reg [2:0] w;
     reg inv;
     reg [SW-1:0] stage;
     reg [2:0] radix;
@@ -240,11 +262,11 @@ module fft_mixed_235 #(
                         ra   <= wa - j;
                         wa   <= wa - j;
                         tw_a <= stage_q[13:0];
-                        if (wa - j == N_FFT) begin
+                        if (wa - j == length) begin
                             stage <= stage + 1'b1;
                             w     <= 3'd0;
                             st    <= SETUP;
-                            if (stage == N_STAGES - 1) begin
+                            if (stage == last_stage) begin
                                 done <= 1'b1;
                                 st   <= IDLE;
                             end
