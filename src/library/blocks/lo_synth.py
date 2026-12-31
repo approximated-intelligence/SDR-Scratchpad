@@ -1,5 +1,5 @@
 from blocks import ldo_3v3
-from netlist_lang import Chain, Junction, Port, Role, SubBlock, description
+from netlist_lang import Chain, Junction, Port, Role, Rule, SubBlock, description
 from parts.ic_lmx2571 import IC_LMX2571
 from parts.passives import (
     CAP_1N_0402,
@@ -132,3 +132,6 @@ C17 = CAP_100P_0402_C0G("UHF LO harmonic trap")
 C18 = CAP_22P_0402_C0G("UHF LO harmonic trap 2")
 vcc_uhf_trap_1 = Chain("UHF LO harmonic trap", vcc - C17 - global_.GND)
 vcc_uhf_trap_2 = Chain("UHF LO harmonic trap 2", vcc - C18 - global_.GND)
+place_supply_trap = Rule(applies_to=(C17, C18), max_mm={U1: 5.2})
+place_bypass = Rule(applies_to=(C6, C7, C8, C9), max_mm={U1: 6.0})
+place_loop_filter = Rule(applies_to=(C4, R5, C5), max_mm={U1: 7.0})

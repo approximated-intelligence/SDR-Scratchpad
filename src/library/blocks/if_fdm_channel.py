@@ -7,26 +7,30 @@ from blocks import (
     gain_stage,
     if_combiner,
     if_lpf_52m,
-    latch_18,
+    if_slot_7,
+    if_slot_16,
+    if_slot_32,
+    if_slot_48,
+    latch_6,
+    latch_24,
     ldo_3v3,
     mixer,
     pad_3db,
     step_attenuator,
 )
-from netlist_lang import Chain, Junction, Port, SubBlock
+from netlist_lang import Chain, Domain, Junction, Macro, Port, Rule, SubBlock
 from parts.passives import CAP_1N_0402, IND_560N_0805
-from parts.supplies import global_
 
-__doc__ = "4-Band IF-FDM (10/22/34/46 MHz) coherent antenna slice with dedicated 125 MSPS LVDS ADC."
+__doc__ = "4-Band IF-FDM (7/16/32/48 MHz) coherent antenna slice with dedicated 125 MSPS LVDS ADC."
 SDI = Port("control data in")
 SCK = Port("control clock")
 LATCH = Port("control latch")
 OE_N = Port("control output enable")
 SDO = Port("control data to next slice")
-LO1 = Port("Shared LO1 (DAB+ -> 10 MHz IF)")
-LO2 = Port("Shared LO2 (DVB-T2 #1 -> 22 MHz IF)")
-LO3 = Port("Shared LO3 (DVB-T2 #2 -> 34 MHz IF)")
-LO4 = Port("Shared LO4 (DVB-T2 #3 / LTE -> 46 MHz IF)")
+LO1 = Port("Shared LO1 (DAB+ -> 7 MHz IF)")
+LO2 = Port("Shared LO2 (DVB-T2 #1 -> 16 MHz IF)")
+LO3 = Port("Shared LO3 (DVB-T2 #2 -> 32 MHz IF)")
+LO4 = Port("Shared LO4 (DVB-T2 #3 / LTE -> 48 MHz IF)")
 CLK_P = Port("125 MHz LVDS sample clock +")
 CLK_M = Port("125 MHz LVDS sample clock -")
 D0_1_P = Port("D0/D1 LVDS +")
@@ -47,6 +51,8 @@ DCO_P = Port("DDR bit clock +")
 DCO_M = Port("DDR bit clock -")
 vcc = Junction("isolated 3.3V for this antenna slice")
 ant = Junction("antenna input")
+ant_att = Junction("antenna signal after the attenuator")
+ctl_link = Junction("control data from the band latch to the antenna latch")
 rf_lna = Junction("post-LNA wideband RF")
 rf_dab = Junction("DAB RF")
 rf_uhf = Junction("DVB-T2 RF")
@@ -83,22 +89,39 @@ class ldo(SubBlock, block=ldo_3v3):
     OUT = vcc
 
 
-class ctl(SubBlock, block=latch_18):
+class ctl(SubBlock, block=latch_24):
     SDI = SDI
     SCK = SCK
     LATCH = LATCH
     OE_N = OE_N
+    SDO = ctl_link
+
+
+class ctl0(SubBlock, block=latch_6):
+    SDI = ctl_link
+    SCK = SCK
+    LATCH = LATCH
+    OE_N = OE_N
     SDO = SDO
-    Q16 = global_.NC
-    Q17 = global_.NC
 
 
 class inp(SubBlock, block=antenna_input):
     OUT = ant
 
 
-class lna(SubBlock, block=gain_stage):
+class agc0(SubBlock, block=step_attenuator):
     IN = ant
+    OUT = ant_att
+    D0_5 = ctl0.Q0
+    D1 = ctl0.Q1
+    D2 = ctl0.Q2
+    D4 = ctl0.Q3
+    D8 = ctl0.Q4
+    D16 = ctl0.Q5
+
+
+class lna(SubBlock, block=gain_stage):
+    IN = ant_att
     OUT = rf_lna
     VDD = vcc
 
@@ -183,35 +206,35 @@ C2A = CAP_1N_0402("IF2 AC")
 C3A = CAP_1N_0402("IF3 AC")
 C4A = CAP_1N_0402("IF4 AC")
 ch_m1p = Chain("m1+", vcc - L1P - m1_p)
-ch_m1n = Chain("m1-", global_.GND - L1N - m1_n)
+ch_m1n = Chain("m1-", vcc - L1N - m1_n)
 ch_m1c = Chain("m1 ac", m1_p - C1A - if1_se)
 ch_m2p = Chain("m2+", vcc - L2P - m2_p)
-ch_m2n = Chain("m2-", global_.GND - L2N - m2_n)
+ch_m2n = Chain("m2-", vcc - L2N - m2_n)
 ch_m2c = Chain("m2 ac", m2_p - C2A - if2_se)
 ch_m3p = Chain("m3+", vcc - L3P - m3_p)
-ch_m3n = Chain("m3-", global_.GND - L3N - m3_n)
+ch_m3n = Chain("m3-", vcc - L3N - m3_n)
 ch_m3c = Chain("m3 ac", m3_p - C3A - if3_se)
 ch_m4p = Chain("m4+", vcc - L4P - m4_p)
-ch_m4n = Chain("m4-", global_.GND - L4N - m4_n)
+ch_m4n = Chain("m4-", vcc - L4N - m4_n)
 ch_m4c = Chain("m4 ac", m4_p - C4A - if4_se)
 
 
-class lpf1(SubBlock, block=if_lpf_52m):
+class lpf1(SubBlock, block=if_slot_7):
     IN = if1_se
     OUT = if1_f
 
 
-class lpf2(SubBlock, block=if_lpf_52m):
+class lpf2(SubBlock, block=if_slot_16):
     IN = if2_se
     OUT = if2_f
 
 
-class lpf3(SubBlock, block=if_lpf_52m):
+class lpf3(SubBlock, block=if_slot_32):
     IN = if3_se
     OUT = if3_f
 
 
-class lpf4(SubBlock, block=if_lpf_52m):
+class lpf4(SubBlock, block=if_slot_48):
     IN = if4_se
     OUT = if4_f
 
@@ -223,8 +246,8 @@ class agc1(SubBlock, block=step_attenuator):
     D1 = ctl.Q1
     D2 = ctl.Q2
     D4 = ctl.Q3
-    D8 = global_.GND
-    D16 = global_.GND
+    D8 = ctl.Q16
+    D16 = ctl.Q17
 
 
 class agc2(SubBlock, block=step_attenuator):
@@ -234,8 +257,8 @@ class agc2(SubBlock, block=step_attenuator):
     D1 = ctl.Q5
     D2 = ctl.Q6
     D4 = ctl.Q7
-    D8 = global_.GND
-    D16 = global_.GND
+    D8 = ctl.Q18
+    D16 = ctl.Q19
 
 
 class agc3(SubBlock, block=step_attenuator):
@@ -245,8 +268,8 @@ class agc3(SubBlock, block=step_attenuator):
     D1 = ctl.Q9
     D2 = ctl.Q10
     D4 = ctl.Q11
-    D8 = global_.GND
-    D16 = global_.GND
+    D8 = ctl.Q20
+    D16 = ctl.Q21
 
 
 class agc4(SubBlock, block=step_attenuator):
@@ -256,8 +279,8 @@ class agc4(SubBlock, block=step_attenuator):
     D1 = ctl.Q13
     D2 = ctl.Q14
     D4 = ctl.Q15
-    D8 = global_.GND
-    D16 = global_.GND
+    D8 = ctl.Q22
+    D16 = ctl.Q23
 
 
 class comb(SubBlock, block=if_combiner):
@@ -293,3 +316,56 @@ class adc(SubBlock, block=adc_125m_1ch):
     D12_13_M = D12_13_M
     DCO_P = DCO_P
     DCO_M = DCO_M
+
+
+rf_grp = Macro(
+    inp,
+    lna,
+    flt_dab,
+    flt_uhf,
+    flt_lte,
+    pad1,
+    pad2,
+    pad3,
+    pad4,
+    mx1,
+    mx2,
+    mx3,
+    mx4,
+    ldo,
+    ctl,
+    agc0,
+    ctl0,
+    domain=Domain.UHF,
+    emit=(Domain.UHF,),
+    susceptible=(Domain.SWITCHING, Domain.DIGITAL),
+    cluster="RF_Front",
+)
+if_grp = Macro(
+    L1P,
+    L1N,
+    L2P,
+    L2N,
+    L3P,
+    L3N,
+    L4P,
+    L4N,
+    C1A,
+    C2A,
+    C3A,
+    C4A,
+    lpf1,
+    lpf2,
+    lpf3,
+    lpf4,
+    agc1,
+    agc2,
+    agc3,
+    agc4,
+    comb,
+    lpf_aa,
+    domain=Domain.HF,
+    susceptible=(Domain.SWITCHING, Domain.DIGITAL),
+    cluster="RF_Channels",
+)
+place_rf = Rule(applies_to=(rf_grp,), attracted_to="W")

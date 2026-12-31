@@ -1,0 +1,1 @@
+../library/boards/rx_node_digital_base.py

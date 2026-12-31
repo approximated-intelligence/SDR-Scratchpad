@@ -13,21 +13,35 @@ from netlist_lang import (
 from parts.ic_lmk1c1106 import IC_LMK1C1106
 from parts.ic_lmk1d1204 import IC_LMK1D1204
 from parts.osc_tcxo_50m_2016 import OSC_TCXO_50M_2016
-from parts.passives import CAP_10N_0402, CAP_100N_0402, RES_33R_0402
+from parts.passives import (
+    CAP_10N_0402,
+    CAP_100N_0402,
+    RES_0R_0402_DNP,
+    RES_33R_0402,
+    RES_49R9_0402,
+)
 from parts.supplies import global_
 
-__doc__ = "50 MHz TCXO + 1:6 LVCMOS reference buffer + 125 MHz sample-clock PLL + 1:4 (<100 fs) LVDS ADC clock buffer."
+__doc__ = "50 MHz TCXO + 1:6 LVCMOS reference buffer + sample-clock PLL, 125 MHz for the ADS4145, at most 80 MHz for the AD9251-80, + 1:4 (<100 fs) LVDS ADC clock buffer."
 LO1_REF = Port("50 MHz reference to synthesizer 1")
 LO2_REF = Port("50 MHz reference to synthesizer 2")
 LO3_REF = Port("50 MHz reference to synthesizer 3")
 LO4_REF = Port("50 MHz reference to synthesizer 4")
 PS_CLK = Port("50 MHz for the processor")
-ADC1_CLK_P = Port("125 MHz LVDS clock ADC1 +")
-ADC1_CLK_M = Port("125 MHz LVDS clock ADC1 -")
-ADC2_CLK_P = Port("125 MHz LVDS clock ADC2 +")
-ADC2_CLK_M = Port("125 MHz LVDS clock ADC2 -")
-ADC3_CLK_P = Port("125 MHz LVDS clock ADC3 +")
-ADC3_CLK_M = Port("125 MHz LVDS clock ADC3 -")
+ADC1_CLK_P = Port("LVDS sample clock ADC1 +")
+ADC1_CLK_M = Port("LVDS sample clock ADC1 -")
+ADC2_CLK_P = Port("LVDS sample clock ADC2 +")
+ADC2_CLK_M = Port("LVDS sample clock ADC2 -")
+ADC3_CLK_P = Port("LVDS sample clock ADC3 +")
+ADC3_CLK_M = Port("LVDS sample clock ADC3 -")
+ADC4_CLK_P = Port("LVDS sample clock ADC4 +")
+ADC4_CLK_M = Port("LVDS sample clock ADC4 -")
+R8 = RES_49R9_0402("IN0_P bias and termination")
+R9 = RES_49R9_0402("IN0_N bias")
+R10 = RES_0R_0402_DNP("converter 1 straight from the buffer, 100R instead")
+R11 = RES_0R_0402_DNP("converter 2 straight from the buffer, 100R instead")
+R12 = RES_0R_0402_DNP("converter 1 clocked single-ended")
+R13 = RES_0R_0402_DNP("converter 2 clocked single-ended")
 CLK_PLL_SCK = Port("CLK PLL SCK")
 CLK_PLL_SDI = Port("CLK PLL SDI")
 CLK_PLL_LE = Port("CLK PLL LE")
@@ -35,8 +49,8 @@ CLK_PLL_LOCK = Port("CLK PLL LOCK")
 vdd_clk = Junction("3.3 V from the local LDO")
 tcxo_out = Junction("TCXO output")
 buf_in = Junction("buffer input")
-pll_ref = Junction("50 MHz to 125 MHz sample clock PLL")
-clk_125m_se = Junction("125 MHz single-ended PLL output")
+pll_ref = Junction("50 MHz to the sample clock PLL")
+clk_125m_se = Junction("single-ended PLL output")
 clk_125m_n = Junction("AC-grounded complementary LVDS buffer input")
 vac_ref = Junction("LMK1D1204 bias reference")
 C1 = CAP_100N_0402("vdd_clk decoupling")
@@ -74,7 +88,7 @@ class U1(IC_LMK1C1106):
     VDD = vdd_clk.pinout("VDD", Role.PWR)
 
 
-@description("125 MHz ADC sample clock synthesizer")
+@description("ADC sample clock synthesizer")
 class clk_pll(SubBlock, block=lo_synth):
     REF = pll_ref
     SCK = CLK_PLL_SCK
@@ -88,21 +102,28 @@ class clk_pll(SubBlock, block=lo_synth):
 class U2(IC_LMK1D1204):
     VDD = vdd_clk.pinout("VDD", Role.PWR)
     IN_SEL = global_.GND.pinout("IN_SEL", Role.GND)
-    VAC_REF = vac_ref
+    VAC_REF = vac_ref.pinout("VAC_REF0", Role.SIGNAL)
     IN0_P = clk_125m_se.pinout("IN0_P", Role.SIGNAL)
     IN0_N = clk_125m_n.pinout("IN0_N", Role.SIGNAL)
-    IN1_P = global_.GND.pinout("IN1_P", Role.GND)
-    IN1_N = global_.GND.pinout("IN1_N", Role.GND)
+    IN1_P = global_.NC
+    IN1_N = global_.NC
     OUT0_P = ADC1_CLK_P.pinout("OUT0_P", Role.SIGNAL)
     OUT0_N = ADC1_CLK_M.pinout("OUT0_N", Role.SIGNAL)
     OUT1_P = ADC2_CLK_P.pinout("OUT1_P", Role.SIGNAL)
     OUT1_N = ADC2_CLK_M.pinout("OUT1_N", Role.SIGNAL)
     OUT2_P = ADC3_CLK_P.pinout("OUT2_P", Role.SIGNAL)
     OUT2_N = ADC3_CLK_M.pinout("OUT2_N", Role.SIGNAL)
-    OUT3_P = global_.NC
-    OUT3_N = global_.NC
+    OUT3_P = ADC4_CLK_P.pinout("OUT3_P", Role.SIGNAL)
+    OUT3_N = ADC4_CLK_M.pinout("OUT3_N", Role.SIGNAL)
+    GND = global_.GND.pinout("GND", Role.GND)
 
 
+bias_p = Chain("IN0_P bias and termination", vac_ref - R8 - clk_125m_se)
+bias_n = Chain("IN0_N bias", vac_ref - R9 - clk_125m_n)
+direct_1 = Chain("50 MHz without PLL and LVDS buffer", pll_ref - R10 - ADC1_CLK_P)
+direct_2 = Chain("50 MHz without PLL and LVDS buffer", pll_ref - R11 - ADC2_CLK_P)
+direct_1_m = Chain("50 MHz without PLL and LVDS buffer", ADC1_CLK_M - R12 - global_.GND)
+direct_2_m = Chain("50 MHz without PLL and LVDS buffer", ADC2_CLK_M - R13 - global_.GND)
 c_dec1 = Chain("vdd_clk decoupling", vdd_clk - C1 - global_.GND)
 c_dec2 = Chain("vdd_clk decoupling", vdd_clk - C2 - global_.GND)
 c_dec3 = Chain("vdd_clk decoupling", vdd_clk - C3 - global_.GND)
@@ -138,13 +159,17 @@ ref_clock_grp = Macro(
     R5,
     R6,
     R7,
+    R8,
+    R9,
     X1,
     U1,
     U2,
-    ldo.C1,
-    ldo.C2,
-    ldo.C3,
-    ldo.U1,
+    ldo,
+    clk_pll,
+    R10,
+    R11,
+    R12,
+    R13,
     domain=Domain.HF,
     susceptible=(Domain.SWITCHING, Domain.DIGITAL),
     cluster="Clocks",

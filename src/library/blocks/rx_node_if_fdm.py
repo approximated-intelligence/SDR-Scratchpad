@@ -13,10 +13,10 @@ from blocks import (
     usb_input,
     zynq_soc_if_fdm,
 )
-from netlist_lang import SubBlock, description
+from netlist_lang import Rule, SubBlock, description
 from parts.supplies import global_
 
-__doc__ = "3-Antenna Coherent 4-Band IF-FDM (DAB+ / DVB-T2 / LTE) Receiver with 3x 125 MSPS LVDS ADCs."
+__doc__ = "What the IF-FDM receivers with three and four antennas share. A board uses one of the blocks that extend it."
 
 
 @description("USB-C, CMC, eFuse and data")
@@ -24,7 +24,7 @@ class usb(SubBlock, block=usb_input):
     pass
 
 
-@description("2.2 MHz power tree and low-noise LDOs")
+@description("2 MHz power tree and low-noise LDOs")
 class power(SubBlock, block=power_tree):
     pass
 
@@ -41,6 +41,7 @@ class clock(SubBlock, block=ref_clock):
 
 @description("Zynq 7020 signal processing and control")
 class soc(SubBlock, block=zynq_soc_if_fdm):
+    CC_LEVEL = usb.CC_LEVEL
     PS_CLK = clock.PS_CLK
     EXT10M = gpsdo.EXT10M
     PPS = gpsdo.PPS
@@ -143,7 +144,6 @@ class ch3(SubBlock, block=if_fdm_channel):
     SCK = ctl.CH_SCK
     LATCH = ctl.CH_LATCH
     OE_N = soc.RF_OE_N
-    SDO = soc.RF_SDO
     LO1 = lo.LO1_3
     LO2 = lo.LO2_3
     LO3 = lo.LO3_3
@@ -243,3 +243,9 @@ class usb3_stream(SubBlock, block=usb3_stream):
     USB3_D29 = soc.USB3_D29
     USB3_D30 = soc.USB3_D30
     USB3_D31 = soc.USB3_D31
+
+
+place_lvds_term = Rule(
+    applies_to=(ch1.adc.lvds_term, ch2.adc.lvds_term, ch3.adc.lvds_term),
+    max_mm={soc.U1: 20.0},
+)

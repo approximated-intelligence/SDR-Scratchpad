@@ -1,11 +1,8 @@
 from blocks import (
-    adc_3,
     adc_12,
     channel_1,
     channel_2,
-    channel_3,
     control_buffer,
-    front_digital_3,
     gpsdo_input,
     jtag_header,
     lo_pair,
@@ -21,7 +18,7 @@ from blocks import (
 from netlist_lang import SubBlock, description
 from parts.supplies import global_
 
-__doc__ = "Receiver node for one wideband channel. Three phase-coherent antennas with digital beamforming; variants adjust the front end."
+__doc__ = "What all receivers with AD9251 converters share: two channels, converter 1, clocks, supplies and the Zynq. The blocks that extend it add the antennas."
 
 
 @description("USB-C, supply and data")
@@ -36,11 +33,11 @@ class power(SubBlock, block=power_tree):
 
 @description("reference clock")
 class clock(SubBlock, block=ref_clock):
-    ADC1_CLK_M = global_.NC
-    ADC2_CLK_M = global_.NC
     ADC3_CLK_P = global_.NC
     ADC3_CLK_M = global_.NC
-    LO3_REF = global_.NC
+    ADC4_CLK_P = global_.NC
+    ADC4_CLK_M = global_.NC
+
     LO4_REF = global_.NC
 
 
@@ -51,14 +48,15 @@ class gpsdo(SubBlock, block=gpsdo_input):
 
 @description("signal processing and control")
 class soc(SubBlock, block=zynq_soc):
+    CC_LEVEL = usb.CC_LEVEL
     PS_CLK = clock.PS_CLK
     EXT10M = gpsdo.EXT10M
     PPS = gpsdo.PPS
     LOCK5 = clock.CLK_PLL_LOCK
     LE5 = clock.CLK_PLL_LE
-    LE3 = global_.NC
+
     LE4 = global_.NC
-    LOCK3 = global_.NC
+
     LOCK4 = global_.NC
 
 
@@ -83,21 +81,12 @@ class lo(SubBlock, block=lo_pair):
     REF2 = clock.LO2_REF
 
 
-@description("antennas up to the first amplifier")
-class front(SubBlock, block=front_digital_3):
-    SDI = ctl.ANT_SDI
-    SCK = ctl.ANT_SCK
-    LATCH = ctl.ANT_LATCH
-    OE_N = soc.RF_OE_N
-
-
 @description("receiver channel 1")
 class ch1(SubBlock, block=channel_1):
-    SDI = front.SDO
     SCK = ctl.CH_SCK
     LATCH = ctl.CH_LATCH
     OE_N = soc.RF_OE_N
-    RF = front.CH1
+
     LO1 = lo.LO1_1
     LO2 = lo.LO2_1
 
@@ -108,26 +97,13 @@ class ch2(SubBlock, block=channel_2):
     SCK = ctl.CH_SCK
     LATCH = ctl.CH_LATCH
     OE_N = soc.RF_OE_N
-    RF = front.CH2
+
     LO1 = lo.LO1_2
     LO2 = lo.LO2_2
 
 
-@description("receiver channel 3")
-class ch3(SubBlock, block=channel_3):
-    SDI = ch2.SDO
-    SCK = ctl.CH_SCK
-    LATCH = ctl.CH_LATCH
-    OE_N = soc.RF_OE_N
-    RF = front.CH3
-    LO1 = lo.LO1_3
-    LO2 = lo.LO2_3
-    SDO = soc.RF_SDO
-
-
 @description("converter 1")
 class adc1(SubBlock, block=adc_12):
-    CLK = clock.ADC1_CLK_P
     IN1_P = ch1.OUT_P
     IN1_N = ch1.OUT_N
     IN2_P = ch2.OUT_P
@@ -164,29 +140,8 @@ class adc1(SubBlock, block=adc_12):
     DCO2 = soc.DCO2
     OR1 = soc.OR1
     OR2 = soc.OR2
-
-
-@description("converter 2")
-class adc2(SubBlock, block=adc_3):
-    CLK = clock.ADC2_CLK_P
-    IN3_P = ch3.OUT_P
-    IN3_N = ch3.OUT_N
-    D3_0 = soc.D3_0
-    D3_1 = soc.D3_1
-    D3_2 = soc.D3_2
-    D3_3 = soc.D3_3
-    D3_4 = soc.D3_4
-    D3_5 = soc.D3_5
-    D3_6 = soc.D3_6
-    D3_7 = soc.D3_7
-    D3_8 = soc.D3_8
-    D3_9 = soc.D3_9
-    D3_10 = soc.D3_10
-    D3_11 = soc.D3_11
-    D3_12 = soc.D3_12
-    D3_13 = soc.D3_13
-    DCO3 = soc.DCO3
-    OR3 = soc.OR3
+    CLK_P = clock.ADC1_CLK_P
+    CLK_N = clock.ADC1_CLK_M
 
 
 @description("USB bridge")

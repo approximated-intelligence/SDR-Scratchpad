@@ -1,0 +1,1 @@
+../../library/parts/d_smaj12a.py

@@ -1,0 +1,1 @@
+../../library/parts/ic_74lvc1gu04.py

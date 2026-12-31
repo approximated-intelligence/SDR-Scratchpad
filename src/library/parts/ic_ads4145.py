@@ -5,6 +5,7 @@ from netlist_lang import (
     annotate,
     description,
     input,
+    no_connect,
     output,
     passive,
     power_in,
@@ -12,44 +13,45 @@ from netlist_lang import (
 
 
 @description("14-bit 125 MSPS single-channel DDR LVDS ADC, 1.8V")
-@annotate("ADS4145IRGZR")
+@annotate("pinout from the TI ADS414x datasheet, LVDS mode")
 class IC_ADS4145(
     Part,
     value="ADS4145IRGZR",
-    footprint="Package_DFN_QFN:QFN-48-1EP_7x7mm_P0.5mm_EP5.15x5.15mm",
+    footprint="Package_DFN_QFN:Texas_RGZ0048A_VQFN-48-1EP_7x7mm_P0.5mm_EP5.15x5.15mm",
     lcsc="C2654663",
     underside=Underside.CLOSED,
 ):
-    AVDD = Pin((1, 11, 46), power_in)
-    DRVDD = Pin((25, 37), power_in)
-    INP = Pin(47, passive)
-    INM = Pin(48, passive)
-    VCM = Pin(45, passive)
-    CLKP = Pin(9, input)
-    CLKM = Pin(10, input)
-    SCLK = Pin(14, input)
-    SDATA = Pin(15, input)
-    SEN = Pin(13, input)
-    RESET = Pin(12, input)
-    CTRL1 = Pin(16, input)
-    CTRL2 = Pin(17, input)
-    CTRL3 = Pin(18, input)
-    D0_1_P = Pin(21, output)
-    D0_1_M = Pin(22, output)
-    D2_3_P = Pin(23, output)
-    D2_3_M = Pin(24, output)
-    D4_5_P = Pin(27, output)
-    D4_5_M = Pin(28, output)
-    D6_7_P = Pin(29, output)
-    D6_7_M = Pin(30, output)
-    CLKOUTP = Pin(31, output)
-    CLKOUTM = Pin(32, output)
-    D8_9_P = Pin(33, output)
-    D8_9_M = Pin(34, output)
-    D10_11_P = Pin(35, output)
-    D10_11_M = Pin(36, output)
-    D12_13_P = Pin(39, output)
-    D12_13_M = Pin(40, output)
-    OVR = Pin(41, output)
-    GND = Pin((2, 3, 4, 5, 6, 7, 8, 19, 20, 26, 38, 42, 43, 44), power_in)
-    EP = Pin(49, power_in)
+    AVDD = Pin((8, 18, 20, 22, 24, 26), power_in)
+    DRVDD = Pin((2, 35), power_in)
+    AGND = Pin((9, 12, 14, 17, 19, 25), power_in)
+    DRGND = Pin((1, 36, 49), power_in)
+    INP = Pin(15, passive)
+    INM = Pin(16, passive)
+    VCM = Pin(13, passive)
+    CLKP = Pin(10, input)
+    CLKM = Pin(11, input)
+    RESET = Pin(30, input)
+    SCLK = Pin(29, input)
+    SDATA = Pin(28, input)
+    SEN = Pin(27, input)
+    DFS = Pin(6, input)
+    OE = Pin(7, input)
+    RESERVED = Pin(23, input)
+    CLKOUTM = Pin(4, output)
+    CLKOUTP = Pin(5, output)
+    OVR_SDOUT = Pin(3, output)
+    D0_1_M = Pin(33, output)
+    D0_1_P = Pin(34, output)
+    D2_3_M = Pin(37, output)
+    D2_3_P = Pin(38, output)
+    D4_5_M = Pin(39, output)
+    D4_5_P = Pin(40, output)
+    D6_7_M = Pin(41, output)
+    D6_7_P = Pin(42, output)
+    D8_9_M = Pin(43, output)
+    D8_9_P = Pin(44, output)
+    D10_11_M = Pin(45, output)
+    D10_11_P = Pin(46, output)
+    D12_13_M = Pin(47, output)
+    D12_13_P = Pin(48, output)
+    NC = Pin((21, 31, 32), no_connect)

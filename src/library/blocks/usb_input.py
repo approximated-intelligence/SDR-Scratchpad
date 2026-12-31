@@ -1,6 +1,6 @@
 from netlist_lang import Chain, Domain, Junction, Macro, Port, Role, Rule, description
 from parts.conn_usbc_16p_hro import CONN_USBC_16P_HRO
-from parts.d_smaj15a import D_SMAJ15A
+from parts.d_smaj12a import D_SMAJ12A
 from parts.d_usblc6_2sc6 import D_USBLC6_2SC6
 from parts.ic_tps259535dsgt import IC_TPS259535DSGT
 from parts.passives import (
@@ -21,6 +21,9 @@ from parts.supplies import global_
 __doc__ = "USB-C for supply and data. 5 V through ferrite and eFuse to V5USB: limit 2 A, slow turn-on, off below 3.9 V. The two 5.1 kOhm resistors ask any USB-C source for 5 V."
 DP = Port("USB 2.0 data +")
 DN = Port("USB 2.0 data -")
+CC_LEVEL = Port(
+    "half the CC voltage: 0.21 V default USB, 0.46 V for 1.5 A, 0.84 V for 3 A"
+)
 vbus_usb = Junction("VBUS at the USB-C receptacle")
 gnd_usb = Junction("GND at the USB-C receptacle")
 vbus = Junction("VBUS at the connector")
@@ -38,6 +41,8 @@ R3 = RES_1K_0402("current limit 2.0 A")
 R4 = RES_100K_0402("upper divider resistor")
 R5 = RES_22K_0402("lower divider resistors")
 R6 = RES_22K_0402("lower divider resistors")
+R7 = RES_100K_0402("CC1 to CC_LEVEL")
+R8 = RES_100K_0402("CC2 to CC_LEVEL")
 C3 = CAP_22U_0805("V5USB decoupling")
 C4 = CAP_100N_0402("V5USB decoupling")
 TP1 = TP_PAD_D1_5("test point on V5USB").silkscreen("5V")
@@ -66,8 +71,8 @@ class CMC1(CMC_90R_3A):
     P3 = global_.GND
 
 
-@description("SMAJ15A")
-class D1(D_SMAJ15A):
+@description("SMAJ12A")
+class D1(D_SMAJ12A):
     K = vbus
     A = global_.GND
 
@@ -94,6 +99,7 @@ class U1(IC_TPS259535DSGT):
 
 cc1_r1_5_1k_gnd = Chain("cc1 - R1 5.1k - GND", cc1 - R1 - global_.GND)
 cc2_r2_5_1k_gnd = Chain("cc2 - R2 5.1k - GND", cc2 - R2 - global_.GND)
+cc_levels = Chain("half the CC voltage", cc1 - R7 - CC_LEVEL - R8 - cc2)
 vbus_fb1_100r_vbus_f = Chain("vbus - FB1 100R - vbus_f", vbus - FB1 - vbus_f)
 vbus_f_decoupling = Chain("vbus_f decoupling", vbus_f - C1 - global_.GND)
 slow_turn_on_limits_the_inrush_current = Chain(
@@ -128,6 +134,8 @@ usb_in_grp = Macro(
     D2,
     U1,
     CMC1,
+    R7,
+    R8,
     domain=Domain.SWITCHING,
     cluster="Power",
 )

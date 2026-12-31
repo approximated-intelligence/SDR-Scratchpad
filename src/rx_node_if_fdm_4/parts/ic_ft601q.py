@@ -1,0 +1,1 @@
+../../library/parts/ic_ft601q.py

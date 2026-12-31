@@ -1,4 +1,4 @@
-from netlist_lang import Chain, Port, Role, description
+from netlist_lang import Chain, Port, Role, Rule, description
 from parts.ic_pe4312 import IC_PE4312
 from parts.passives import CAP_100N_0402, CAP_100P_0402_C0G, RES_10K_0402
 from parts.supplies import global_
@@ -52,3 +52,5 @@ v3v3a_r3_10k_d0_5 = Chain("V3V3A - R3 10k - D0_5", global_.V3V3A - R3 - D0_5)
 v3v3a_r4_10k_d1 = Chain("V3V3A - R4 10k - D1", global_.V3V3A - R4 - D1)
 v3v3a_r5_10k_d2 = Chain("V3V3A - R5 10k - D2", global_.V3V3A - R5 - D2)
 v3v3a_r6_10k_d4 = Chain("V3V3A - R6 10k - D4", global_.V3V3A - R6 - D4)
+place_supply_trap = Rule(applies_to=(C2,), max_mm={U1: 4.0})
+place_decoupling = Rule(applies_to=(C1,), max_mm={U1: 4.8})

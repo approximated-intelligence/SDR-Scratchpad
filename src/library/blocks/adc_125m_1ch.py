@@ -1,4 +1,4 @@
-from netlist_lang import Chain, Junction, Port, Role, description
+from netlist_lang import Chain, Domain, Junction, Macro, Port, Role, description
 from parts.ic_ads4145 import IC_ADS4145
 from parts.ic_tps7a2018 import IC_TPS7A2018
 from parts.passives import (
@@ -8,6 +8,7 @@ from parts.passives import (
     CAP_10U_0603,
     CAP_100N_0402,
     FB_100R_100M_0603,
+    RES_24R9_0402,
     RES_100R_0402,
 )
 from parts.supplies import global_
@@ -50,6 +51,18 @@ C_DR1 = CAP_10U_0603("DRVDD bulk")
 C_DR2 = CAP_100N_0402("DRVDD HF")
 R_CLK = RES_100R_0402("100R LVDS clock termination")
 C_VCM = CAP_100N_0402("VCM bypass")
+C_CKP = CAP_100N_0402("sample clock coupling +")
+C_CKM = CAP_100N_0402("sample clock coupling -")
+R_CMP = RES_24R9_0402("common mode to INP, half of the 50R termination")
+R_CMM = RES_24R9_0402("common mode to INM, half of the 50R termination")
+R_T0 = RES_100R_0402("100R across D0_1, at the Zynq")
+R_T1 = RES_100R_0402("100R across D2_3, at the Zynq")
+R_T2 = RES_100R_0402("100R across D4_5, at the Zynq")
+R_T3 = RES_100R_0402("100R across D6_7, at the Zynq")
+R_T4 = RES_100R_0402("100R across D8_9, at the Zynq")
+R_T5 = RES_100R_0402("100R across D10_11, at the Zynq")
+R_T6 = RES_100R_0402("100R across D12_13, at the Zynq")
+R_T7 = RES_100R_0402("100R across DCO, at the Zynq")
 
 
 @description("Dedicated TPS7A2018 1.8V 300mA LDO for this ADC")
@@ -70,22 +83,24 @@ class T_IN(T_ETC1_1_13):
     NC4 = global_.GND
 
 
-@description("ADS4145 14-bit 125 MSPS DDR LVDS ADC")
+@description(
+    "ADS4145 14-bit 125 MSPS DDR LVDS ADC; RESET high: no serial port, the pins set it to two's complement DDR LVDS"
+)
 class U_ADC(IC_ADS4145):
     AVDD = avdd.pinout("AVDD", Role.PWR)
     DRVDD = drvdd.pinout("DRVDD", Role.PWR)
     INP = inp.pinout("INP", Role.SIGNAL)
     INM = inm.pinout("INM", Role.SIGNAL)
     VCM = vcm.pinout("VCM", Role.SIGNAL)
-    CLKP = CLK_P.pinout("CLKP", Role.SIGNAL)
-    CLKM = CLK_M.pinout("CLKM", Role.SIGNAL)
+    RESET = ldo_1v8.pinout("RESET", Role.PWR)
+    SEN = ldo_1v8.pinout("SEN", Role.PWR)
+    OE = ldo_1v8.pinout("OE", Role.PWR)
+    AGND = global_.GND.pinout("AGND", Role.GND)
+    DRGND = global_.GND.pinout("DRGND", Role.GND)
     SCLK = global_.GND.pinout("SCLK", Role.GND)
     SDATA = global_.GND.pinout("SDATA", Role.GND)
-    SEN = ldo_1v8.pinout("SEN", Role.PWR)
-    RESET = global_.GND.pinout("RESET", Role.GND)
-    CTRL1 = global_.GND.pinout("CTRL1", Role.GND)
-    CTRL2 = global_.GND.pinout("CTRL2", Role.GND)
-    CTRL3 = global_.GND.pinout("CTRL3", Role.GND)
+    DFS = global_.GND.pinout("DFS", Role.GND)
+    RESERVED = global_.GND.pinout("RESERVED", Role.GND)
     D0_1_P = D0_1_P.pinout("D0_1_P", Role.SIGNAL)
     D0_1_M = D0_1_M.pinout("D0_1_M", Role.SIGNAL)
     D2_3_P = D2_3_P.pinout("D2_3_P", Role.SIGNAL)
@@ -94,17 +109,16 @@ class U_ADC(IC_ADS4145):
     D4_5_M = D4_5_M.pinout("D4_5_M", Role.SIGNAL)
     D6_7_P = D6_7_P.pinout("D6_7_P", Role.SIGNAL)
     D6_7_M = D6_7_M.pinout("D6_7_M", Role.SIGNAL)
-    CLKOUTP = DCO_P.pinout("CLKOUTP", Role.SIGNAL)
-    CLKOUTM = DCO_M.pinout("CLKOUTM", Role.SIGNAL)
     D8_9_P = D8_9_P.pinout("D8_9_P", Role.SIGNAL)
     D8_9_M = D8_9_M.pinout("D8_9_M", Role.SIGNAL)
     D10_11_P = D10_11_P.pinout("D10_11_P", Role.SIGNAL)
     D10_11_M = D10_11_M.pinout("D10_11_M", Role.SIGNAL)
     D12_13_P = D12_13_P.pinout("D12_13_P", Role.SIGNAL)
     D12_13_M = D12_13_M.pinout("D12_13_M", Role.SIGNAL)
-    OVR = global_.NC
-    GND = global_.GND.pinout("GND", Role.GND)
-    EP = global_.GND.pinout("EP", Role.GND)
+    CLKOUTP = DCO_P.pinout("CLKOUTP", Role.SIGNAL)
+    CLKOUTM = DCO_M.pinout("CLKOUTM", Role.SIGNAL)
+    OVR_SDOUT = global_.NC
+    NC = global_.NC
 
 
 ldo_in_c = Chain("V3V3 - C - GND", global_.V3V3 - C_LDO_IN - global_.GND)
@@ -118,3 +132,50 @@ drvdd_c1 = Chain("drvdd bulk", drvdd - C_DR1 - global_.GND)
 drvdd_c2 = Chain("drvdd HF", drvdd - C_DR2 - global_.GND)
 clk_term = Chain("CLK_P - 100R - CLK_M", CLK_P - R_CLK - CLK_M)
 vcm_dec = Chain("vcm bypass", vcm - C_VCM - global_.GND)
+bias_p = Chain("common mode to INP", vcm - R_CMP - inp)
+bias_m = Chain("common mode to INM", vcm - R_CMM - inm)
+clk_p = Chain("sample clock +", CLK_P - C_CKP - U_ADC.CLKP.pinout("CLKP", Role.SIGNAL))
+clk_m = Chain("sample clock -", CLK_M - C_CKM - U_ADC.CLKM.pinout("CLKM", Role.SIGNAL))
+term_0 = Chain("100R across D0_1, at the Zynq", D0_1_P - R_T0 - D0_1_M)
+term_1 = Chain("100R across D2_3, at the Zynq", D2_3_P - R_T1 - D2_3_M)
+term_2 = Chain("100R across D4_5, at the Zynq", D4_5_P - R_T2 - D4_5_M)
+term_3 = Chain("100R across D6_7, at the Zynq", D6_7_P - R_T3 - D6_7_M)
+term_4 = Chain("100R across D8_9, at the Zynq", D8_9_P - R_T4 - D8_9_M)
+term_5 = Chain("100R across D10_11, at the Zynq", D10_11_P - R_T5 - D10_11_M)
+term_6 = Chain("100R across D12_13, at the Zynq", D12_13_P - R_T6 - D12_13_M)
+term_7 = Chain("100R across DCO, at the Zynq", DCO_P - R_T7 - DCO_M)
+adc_grp = Macro(
+    U_LDO,
+    T_IN,
+    U_ADC,
+    C_LDO_IN,
+    C_LDO_OUT,
+    FB_AV,
+    C_AV1,
+    C_AV2,
+    C_AV3,
+    FB_DR,
+    C_DR1,
+    C_DR2,
+    R_CLK,
+    C_VCM,
+    C_CKP,
+    C_CKM,
+    R_CMP,
+    R_CMM,
+    domain=Domain.HF,
+    susceptible=(Domain.SWITCHING, Domain.UHF),
+    cluster="Converter",
+)
+lvds_term = Macro(
+    R_T0,
+    R_T1,
+    R_T2,
+    R_T3,
+    R_T4,
+    R_T5,
+    R_T6,
+    R_T7,
+    domain=Domain.DIGITAL,
+    cluster="Digital",
+)

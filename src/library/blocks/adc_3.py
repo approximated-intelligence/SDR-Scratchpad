@@ -7,6 +7,7 @@ from parts.passives import (
     FB_100R_100M_0603,
     RES_10K_0402,
     RES_33R_0402,
+    RES_100R_0402,
     RES_511R_0402,
 )
 from parts.supplies import global_
@@ -14,7 +15,8 @@ from parts.supplies import global_
 __doc__ = "AD9251 at 50 MS/s, strapped for operation without SPI: two's complement, duty cycle stabilizer on. Only channel A is used, for receiver channel 3."
 IN3_P = Port("receiver channel 3, +")
 IN3_N = Port("receiver channel 3, -")
-CLK = Port("sample clock, AC-coupled")
+CLK_P = Port("sample clock +, LVDS")
+CLK_N = Port("sample clock -, LVDS")
 D3_0 = Port("channel 3, bit 0")
 D3_1 = Port("channel 3, bit 1")
 D3_2 = Port("channel 3, bit 2")
@@ -35,7 +37,7 @@ drvdd = Junction("filtered 3.3 V for the output drivers")
 vcm = Junction("0.9 V common mode")
 vref = Junction("1.0 V reference")
 idle = Junction("input of the unused half")
-C1 = CAP_100N_0402("single-ended clock")
+C1 = CAP_100N_0402("CLK- coupling")
 R1 = RES_10K_0402("bias current, 1 percent")
 C2 = CAP_1U_0402("vref decoupling")
 C3 = CAP_100N_0402("vref decoupling")
@@ -56,6 +58,7 @@ C13 = CAP_100N_0402("V1V8A decoupling")
 C14 = CAP_100N_0402("V1V8A decoupling")
 C15 = CAP_100N_0402("V1V8A decoupling")
 C16 = CAP_100N_0402("V1V8A decoupling")
+C17 = CAP_100N_0402("CLK+ coupling")
 R5 = RES_33R_0402("U1.DCOA - R5 33R - DCO3")
 R6 = RES_33R_0402("U1.D0A - R6 33R - D3_0")
 R7 = RES_33R_0402("U1.D1A - R7 33R - D3_1")
@@ -72,11 +75,11 @@ R17 = RES_33R_0402("U1.D11A - R17 33R - D3_11")
 R18 = RES_33R_0402("U1.D12A - R18 33R - D3_12")
 R19 = RES_33R_0402("U1.D13A - R19 33R - D3_13")
 R20 = RES_33R_0402("U1.ORA - R20 33R - OR3")
+R21 = RES_100R_0402("LVDS clock termination")
 
 
 @description("AD9251 dual 14-bit ADC, parallel CMOS")
 class U1(IC_AD9251):
-    CLK_P = CLK.pinout("CLK+", Role.SIGNAL)
     SYNC = global_.GND.pinout("SYNC", Role.GND)
     DRVDD = drvdd.pinout("DRVDD", Role.PWR)
     SDIO_DCS = global_.V1V8A.pinout("SDIO/DCS", Role.PWR)
@@ -112,9 +115,9 @@ class U1(IC_AD9251):
     NC = global_.NC
 
 
-single_ended_clock = Chain(
-    "single-ended clock", U1.CLK_N.pinout("CLK-", Role.SIGNAL) - C1 - global_.GND
-)
+clock_p = Chain("sample clock +", CLK_P - C17 - U1.CLK_P.pinout("CLK+", Role.SIGNAL))
+clock_n = Chain("sample clock -", CLK_N - C1 - U1.CLK_N.pinout("CLK-", Role.SIGNAL))
+clock_term = Chain("LVDS clock termination", CLK_P - R21 - CLK_N)
 bias_current_1_percent = Chain(
     "bias current, 1 percent", U1.RBIAS.pinout("RBIAS", Role.SIGNAL) - R1 - global_.GND
 )
@@ -187,14 +190,9 @@ u1_ora_r20_33r_or3 = Chain(
 )
 adc2_grp = Macro(
     C1,
-    R1,
     C2,
     C3,
     C4,
-    R2,
-    R3,
-    R4,
-    FB1,
     C5,
     C6,
     C7,
@@ -207,6 +205,11 @@ adc2_grp = Macro(
     C14,
     C15,
     C16,
+    C17,
+    R1,
+    R2,
+    R3,
+    R4,
     R5,
     R6,
     R7,
@@ -223,6 +226,8 @@ adc2_grp = Macro(
     R18,
     R19,
     R20,
+    R21,
+    FB1,
     U1,
     domain=Domain.HF,
     susceptible=(Domain.SWITCHING, Domain.UHF),

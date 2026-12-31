@@ -1,6 +1,12 @@
-from netlist_lang import Chain, Junction, Port, Role, description
+from netlist_lang import Chain, Junction, Port, Role, Rule, description
 from parts.ic_ltc5562 import IC_LTC5562
-from parts.passives import CAP_1N_0402, CAP_1U_0402, CAP_10N_0402, RES_18R_0402
+from parts.passives import (
+    CAP_1N_0402,
+    CAP_1U_0402,
+    CAP_10N_0402,
+    CAP_100P_0402_C0G,
+    RES_18R_0402,
+)
 from parts.supplies import global_
 from parts.t_etc1_1_13 import T_ETC1_1_13
 
@@ -19,6 +25,7 @@ C4 = CAP_1N_0402("U1.LO_N - C4 1nF - GND")
 R1 = RES_18R_0402("sets the current")
 C5 = CAP_1U_0402("VDD decoupling")
 C6 = CAP_10N_0402("VDD decoupling")
+C7 = CAP_100P_0402_C0G("VDD decoupling")
 
 
 @description("ETC1-1-13 1:1 balun 4.5-3000 MHz")
@@ -57,3 +64,8 @@ sets_the_current = Chain(
 )
 vdd_decoupling = Chain("VDD decoupling", VDD - C5 - global_.GND)
 vdd_decoupling_2 = Chain("VDD decoupling", VDD - C6 - global_.GND)
+vdd_decoupling_3 = Chain("VDD decoupling", VDD - C7 - global_.GND)
+place_supply_trap = Rule(applies_to=(C7,), max_mm={U1: 3.0})
+place_at_the_pins = Rule(applies_to=(C1, C2, C3, C4, R1), max_mm={U1: 4.4})
+place_decoupling = Rule(applies_to=(C6,), max_mm={U1: 5.0})
+place_balun = Rule(applies_to=(T1,), max_mm={U1: 6.0})

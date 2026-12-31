@@ -15,7 +15,7 @@ from netlist_lang import (
 class IC_LTC5562(
     Part,
     value="LTC5562IUC#TRMPBF",
-    footprint="Package_DFN_QFN:LQFN-10-1EP_2x2mm_P0.5mm_EP0.7x0.7mm",
+    footprint="Custom:LTC_UC10_10P_2x2",
     lcsc="C688676",
     underside=Underside.CLOSED,
 ):

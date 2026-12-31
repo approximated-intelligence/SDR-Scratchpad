@@ -1,4 +1,4 @@
-from netlist_lang import Chain, Junction, Port, Role, description
+from netlist_lang import Chain, Junction, Port, Role, Rule, description
 from parts.ic_spf5043z import IC_SPF5043Z
 from parts.passives import (
     CAP_1N_0402,
@@ -42,3 +42,6 @@ supply_choke = Chain("supply choke", vdd_l - L1 - a_out)
 vdd_l_decoupling = Chain("vdd_l decoupling", vdd_l - C3 - global_.GND)
 vdd_l_decoupling_2 = Chain("vdd_l decoupling", vdd_l - C4 - global_.GND)
 vdd_l_decoupling_3 = Chain("vdd_l decoupling", vdd_l - C5 - global_.GND)
+place_coupling = Rule(applies_to=(C1, C2), max_mm={U1: 3.7})
+place_choke = Rule(applies_to=(L1,), max_mm={U1: 4.0})
+place_supply_trap = Rule(applies_to=(C5,), max_mm={L1: 3.0})

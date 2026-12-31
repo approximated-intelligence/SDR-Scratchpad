@@ -1,5 +1,13 @@
 from blocks import lo_synth
-from netlist_lang import Chain, Junction, Port, SubBlock, description
+from netlist_lang import (
+    Chain,
+    Domain,
+    Macro,
+    Port,
+    Rule,
+    SubBlock,
+    description,
+)
 from parts.passives import RES_33R_0402
 
 __doc__ = "Four shared LMX2571 synthesizers (LO1..LO4) feeding 3 coherent antenna slices via 33R star splitters."
@@ -29,10 +37,10 @@ LO3_3 = Port("LO3 ch3")
 LO4_1 = Port("LO4 ch1")
 LO4_2 = Port("LO4 ch2")
 LO4_3 = Port("LO4 ch3")
-s1 = Junction("LO1 star")
-s2 = Junction("LO2 star")
-s3 = Junction("LO3 star")
-s4 = Junction("LO4 star")
+s1 = Port("LO1 star, for a fourth channel")
+s2 = Port("LO2 star, for a fourth channel")
+s3 = Port("LO3 star, for a fourth channel")
+s4 = Port("LO4 star, for a fourth channel")
 
 
 @description("LO1 DAB+")
@@ -99,3 +107,25 @@ c33 = Chain("LO3->3", s3 - R9 - LO3_3)
 c41 = Chain("LO4->1", s4 - R10 - LO4_1)
 c42 = Chain("LO4->2", s4 - R11 - LO4_2)
 c43 = Chain("LO4->3", s4 - R12 - LO4_3)
+lo_quad_grp = Macro(
+    lo1,
+    lo2,
+    lo3,
+    lo4,
+    R1,
+    R2,
+    R3,
+    R4,
+    R5,
+    R6,
+    R7,
+    R8,
+    R9,
+    R10,
+    R11,
+    R12,
+    domain=Domain.UHF,
+    emit=(Domain.UHF,),
+    cluster="Clocks",
+)
+place_lo = Rule(applies_to=(lo_quad_grp,), attracted_to="N")

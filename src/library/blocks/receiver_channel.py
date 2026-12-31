@@ -9,7 +9,7 @@ from blocks import (
     pad_3db,
     step_attenuator,
 )
-from netlist_lang import Junction, Port, SubBlock, description
+from netlist_lang import Junction, Port, Rule, SubBlock, description
 from parts.fl_ta0289a import FL_TA0289A
 from parts.supplies import global_
 
@@ -130,3 +130,9 @@ class FL2(FL_TA0289A):
     OUT = if_f
     IN = if_e
     GND = global_.GND
+
+
+place_if1_match = Rule(
+    applies_to=(bal.L1, bal.C1, bal.L2, bal.C2), max_mm={mx1.U1: 7.5}
+)
+place_if2_match = Rule(applies_to=(drv.L1, drv.L2, drv.C1), max_mm={mx2.U1: 8.5})

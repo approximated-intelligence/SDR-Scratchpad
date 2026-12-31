@@ -1,5 +1,5 @@
 from blocks import antenna_input, band_filter_uhf, gain_stage, latch_6, step_attenuator
-from netlist_lang import Junction, Port, SubBlock, description
+from netlist_lang import Domain, Junction, Macro, Port, Rule, SubBlock, description
 from parts.supplies import global_
 
 __doc__ = "One antenna with its own amplifier: band filter, step attenuator, amplifier."
@@ -51,3 +51,16 @@ class lna(SubBlock, block=gain_stage):
     IN = att
     OUT = OUT
     VDD = global_.V3V3L
+
+
+ant_path = Macro(
+    ctl,
+    input,
+    band,
+    dsa,
+    lna,
+    domain=Domain.UHF,
+    susceptible=(Domain.SWITCHING, Domain.DIGITAL),
+    cluster="RF_Front",
+)
+place_path = Rule(applies_to=(ant_path,), attracted_to="W")

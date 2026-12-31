@@ -2,11 +2,11 @@ from netlist_lang import Chain, Junction, Port
 from parts.passives import RES_18R_0402, RES_33R2_0402, RES_301R_0402
 from parts.supplies import global_
 
-__doc__ = "50-Ohm 4-way IF-FDM star combiner (>30 dB port-to-port isolation) for 10/22/34/46 MHz IF slots."
-IF1 = Port("Band 1 IF input (10 MHz DAB+), 50 Ohm")
-IF2 = Port("Band 2 IF input (22 MHz DVB-T2 #1), 50 Ohm")
-IF3 = Port("Band 3 IF input (34 MHz DVB-T2 #2), 50 Ohm")
-IF4 = Port("Band 4 IF input (46 MHz DVB-T2 #3 / LTE), 50 Ohm")
+__doc__ = "50-Ohm 4-way IF-FDM star combiner for the 7/16/32/48 MHz IF slots. About 16 dB loss per band, about 19 dB between two inputs, calculated."
+IF1 = Port("Band 1 IF input (7 MHz DAB+), 50 Ohm")
+IF2 = Port("Band 2 IF input (16 MHz DVB-T2 #1), 50 Ohm")
+IF3 = Port("Band 3 IF input (32 MHz DVB-T2 #2), 50 Ohm")
+IF4 = Port("Band 4 IF input (48 MHz DVB-T2 #3 / LTE), 50 Ohm")
 IF_OUT = Port("Combined 6-50 MHz composite IF output, 50 Ohm")
 star = Junction("50-Ohm 4-way star summing node")
 p1 = Junction("padded IF1")
