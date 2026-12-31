@@ -81,7 +81,7 @@ module rx_node_if_fdm_top #(
 
     rx_node_shell #(
         .ID(32'h49464430 + N_ANT), .HAS(HAS), .T2(T2), .LOG2_N(LOG2_N), .T2_COPY(T2_COPY), .N_ANT(N_ANT), .N_LE(N_LE), .LO_PERIOD(125), .DOWN(5), .N_DDC(19), .PAR_DDC(4), .UP2(2), .DOWN2(5), .N_DDC2(75), .PAR_DDC2(3),
-        .N_TAPS(48), .PAR_FIR(3)
+        .N_TAPS(48), .PAR_FIR(3), .MUL3(T2 != 0)
     ) u_shell (
         .adc_clk(dco), .adc(word), .clk(clk), .clk_ok(locked), .clk_reset(clk_reset), .adc_delay(delays), .rf_sck(rf_sck), .rf_sdi(rf_sdi),
         .rf_sdo(rf_sdo), .rf_latch(rf_latch), .rf_oe_n(rf_oe_n), .le(le), .lock(lock),

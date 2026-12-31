@@ -23,6 +23,7 @@ module dvbt2_remod #
 (
   parameter LOG2_N = 14,
   parameter TAG_W = 16,
+  parameter MUL3 = 0,
   parameter RW = LOG2_N - 3
 )
 (
@@ -127,7 +128,7 @@ module dvbt2_remod #
   wire fill;assign fill = take & ~in_gap;
   wire turn;assign turn = fill & at_last;
   wire signed [31:0] f1_s;assign f1_s = f1;
-  wire signed [31:0] moved;assign moved = delay * f1_s;
+  wire signed [31:0] moved;assign moved = (delay[0] ? f1_s : 32'sd0) + (delay[1] ? f1_s <<< 1 : 32'sd0) - (delay[2] ? f1_s <<< 2 : 32'sd0);
 
   always @(posedge clk) if(off) begin
     in_gap <= 1'b0;
@@ -463,7 +464,7 @@ module dvbt2_remod #
     p2 <= l_q < n_p2;
     open_sym <= (l_q < n_p2) | closing & (l_q == frame_len - 1'b1);
     pn <= pn_q[l_q[3:0]];
-    per <= dx * dy;
+    per <= (dy[0] ? dx : 7'd0) + (dy[1] ? dx << 1 : 7'd0) + (dy[2] ? dx << 2 : 7'd0) + (dy[3] ? dx << 3 : 7'd0) + (dy[4] ? dx << 4 : 7'd0);
     md_per <= (~p2 & (dx == 5'd24))? 5'd24 : 5'd12;
   end
 
@@ -518,7 +519,8 @@ module dvbt2_remod #
   #(
     .LOG2_N(LOG2_N),
     .HALV_F((LOG2_N - 1) / 2),
-    .HALV_I((LOG2_N + 3) / 2)
+    .HALV_I((LOG2_N + 3) / 2),
+    .MUL3(MUL3)
   )
   u_mem
   (
@@ -719,7 +721,8 @@ module dvbt2_remod #
     .SH(17),
     .ROUND(1),
     .SAT(1),
-    .SYM(0)
+    .SYM(0),
+    .MUL3(MUL3)
   )
   u_eqm
   (
@@ -774,8 +777,9 @@ module dvbt2_remod #
   );
 
   // undecided cells on the scale of the ideal ones: 311 / 512 = 13273 / 21859
-  wire signed [27:0] ps_re;assign ps_re = y_re * 10'sd311;
-  wire signed [27:0] ps_im;assign ps_im = y_im * 10'sd311;
+  // * 311
+  wire signed [27:0] ps_re;assign ps_re = (y_re <<< 8) + (y_re <<< 6) - (y_re <<< 3) - y_re;
+  wire signed [27:0] ps_im;assign ps_im = (y_im <<< 8) + (y_im <<< 6) - (y_im <<< 3) - y_im;
   reg signed [17:0] l_re;reg signed [17:0] l_im;reg signed [17:0] x_re;reg signed [17:0] x_im;
   reg signed [17:0] w_re;reg signed [17:0] w_im;
   reg signed [18:0] m_re;reg signed [18:0] m_im;
@@ -935,7 +939,7 @@ module dvbt2_remod #
   endcase
   reg [8:0] g3;
   always @(posedge clk) begin
-    g3 <= guard * 2'd3;
+    g3 <= (guard << 1) + guard;
     step_c <= (step <<< (LOG2_N - 1)) + (((step * $signed({ 1'b0, g3 })) <<< (LOG2_N - 8)) >>> 2);
   end
   wire signed [31:0] now_n;assign now_n = slope + d_slope;

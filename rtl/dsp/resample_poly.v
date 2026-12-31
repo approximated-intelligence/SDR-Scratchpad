@@ -9,6 +9,7 @@
 // A frame needs at least ceil(N_TAPS/UP) samples. Outputs have no back-pressure.
 // FOLD = 1, only with UP = 1: for symmetric taps, h[k] = h[N_TAPS-1-k]. The two samples of a pair are added first, so T is only half as long with
 // the same multipliers (17 bits times 18). The second half of the taps is written as always, but not used.
+// LUT = 1: the samples go to LUT RAM, see ram_sdp.
 // Taps: write h[0], h[1], ... and then zeros up to a multiple of UP (coef_addr = 0, 1, ...) while no data flows.
 module resample_poly #(
     parameter UP     = 1,
@@ -25,7 +26,8 @@ module resample_poly #(
     parameter ROUND  = 1,
     parameter SAT    = 1,
     parameter SYM    = 0,
-    parameter FOLD   = 0
+    parameter FOLD   = 0,
+    parameter LUT    = 0
 ) (
     input  wire                     clk,
     input  wire                     rst,
@@ -191,7 +193,7 @@ module resample_poly #(
             localparam [AW-1:0] OFS = p * T;
             wire [D_W-1:0] x;
             wire signed [COEF_W-1:0] h;
-            ram_sdp #(.W(D_W), .DEPTH(DEP), .AW(AW)) u_x (
+            ram_sdp #(.W(D_W), .DEPTH(DEP), .AW(AW), .LUT(LUT)) u_x (
                 .clk(clk), .we(wr & ~rst), .waddr(wp),
                 .wdata({ep, pad ? {(2 * X_W) {1'b0}} : {in_re, in_im}}),
                 .re(scan), .raddr(bp - OFS - c), .rdata(x)
@@ -209,7 +211,7 @@ module resample_poly #(
                 localparam [AW-1:0] FAR = N_TAPS - 1 - p * T;
                 wire [D_W-1:0] o;
                 reg middle;
-                ram_sdp #(.W(D_W), .DEPTH(DEP), .AW(AW)) u_o (
+                ram_sdp #(.W(D_W), .DEPTH(DEP), .AW(AW), .LUT(LUT)) u_o (
                     .clk(clk), .we(wr & ~rst), .waddr(wp), .wdata({ep, pad ? {(2 * X_W) {1'b0}} : {in_re, in_im}}),
                     .re(scan), .raddr(bp - FAR + c), .rdata(o)
                 );

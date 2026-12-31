@@ -16,6 +16,7 @@ module band_slice #(
     parameter PAR_NULL  = (N_ANT > 3) ? 4 : 2,
     parameter BYPASS_BF = 0,
     parameter FOLD      = 0,
+    parameter LUT       = 0,
     parameter N_PAIR    = (N_ANT * (N_ANT - 1)) / 2,
     parameter N_SUM     = N_ANT + 2 * N_PAIR
 ) (
@@ -66,7 +67,7 @@ module band_slice #(
     generate
         for (c = 0; c < N_ANT; c = c + 1) begin : ch
             ddc #(
-                .LO_PERIOD(LO_PERIOD), .DOWN(DOWN), .N_TAPS(N_DDC), .PAR(PAR_DDC), .ACC_W(ACC_W), .UP2(UP2), .DOWN2(DOWN2), .N_TAPS2(N_DDC2), .PAR2(PAR_DDC2), .FOLD(FOLD)
+                .LO_PERIOD(LO_PERIOD), .DOWN(DOWN), .N_TAPS(N_DDC), .PAR(PAR_DDC), .ACC_W(ACC_W), .UP2(UP2), .DOWN2(DOWN2), .N_TAPS2(N_DDC2), .PAR2(PAR_DDC2), .FOLD(FOLD), .LUT(LUT)
             ) u_ddc (
                 .clk(clk), .rst(rst), .lo_period(lo_period), .lo_we(lo_we), .lo_addr(tab_addr), .table_err(t_err[c]),
                 .lo_re(lo_word[15:0]), .lo_im(lo_word[31:16]), .coef_we(coef_we),

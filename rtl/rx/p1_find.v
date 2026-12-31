@@ -7,7 +7,9 @@
 // go starts a search over span samples (more than one frame). done: place is the number of the first sample behind P1 with the largest product,
 // peak its value / 16. Carrier offset in cycles per sample: (angle / (2 pi) - 542 / 1024) / 1024, modulo 1 / 1024.
 // number is the number of the sample at in. At least 12 clocks per sample, 4 block RAMs.
-module p1_find (
+module p1_find #(
+    parameter MUL3 = 0
+) (
     input  wire               clk,
     input  wire               rst,
     input  wire               go,
@@ -70,7 +72,7 @@ module p1_find (
     wire signed [17:0] c = cos16(n[9:6]);
     wire signed [17:0] s = cos16(n[9:6] - 4'd4);
     wire signed [17:0] xw_re = x_re, xw_im = x_im, ow_re = o_re;
-    complex_mul_round #(.X_W(18), .W_W(18), .OUT_W(18), .SH(14), .ROUND(1), .SAT(1), .SYM(1)) u_mul (
+    complex_mul_round #(.X_W(18), .W_W(18), .OUT_W(18), .SH(14), .ROUND(1), .SAT(1), .SYM(1), .MUL3(MUL3)) u_mul (
         .clk(clk), .rst(rst), .in_valid(1'b0), .x_re(turning ? y_re : xw_re), .x_im(turning ? y_im : xw_im), .w_re(turning ? c : ow_re),
         .w_im(turning ? (k[0] ? s : -s) : o_neg), .out_valid(), .y_re(y_re), .y_im(y_im), .ovf()
     );
@@ -105,7 +107,7 @@ module p1_find (
     );
     wire p_vld;
     wire signed [36:0] p_re, p_im;
-    complex_mul_round #(.X_W(18), .W_W(18), .OUT_W(37), .SH(0), .ROUND(1), .SAT(1), .SYM(1)) u_prod (
+    complex_mul_round #(.X_W(18), .W_W(18), .OUT_W(37), .SH(0), .ROUND(1), .SAT(1), .SYM(1), .MUL3(MUL3)) u_prod (
         .clk(clk), .rst(rst), .in_valid((k == 4'd11) & seen[10]), .x_re(far[35:18]), .x_im(far[17:0]), .w_re(s2_re[27:10]), .w_im(s2_im[27:10]),
         .out_valid(p_vld), .y_re(p_re), .y_im(p_im), .ovf()
     );

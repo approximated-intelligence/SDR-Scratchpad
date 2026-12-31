@@ -189,7 +189,8 @@ module broadcast_core #(
             if (g == 0 || HAS[0]) begin : g_on
                 band_slice #(
                     .LO_PERIOD(LO_PERIOD), .DOWN(DOWN), .N_DDC(N_DDC), .PAR_DDC(PAR_DDC), .UP2(UP2), .DOWN2(DOWN2), .N_DDC2(N_DDC2),
-                    .PAR_DDC2(PAR_DDC2), .L_SUM(L_SUM), .N_ANT(N_ANT), .PAR_NULL(PAR_NULL), .BYPASS_BF(BYPASS_BF), .FOLD(FOLD)
+                    .PAR_DDC2(PAR_DDC2), .L_SUM(L_SUM), .N_ANT(N_ANT), .PAR_NULL(PAR_NULL), .BYPASS_BF(BYPASS_BF), .FOLD(FOLD),
+                    .LUT(T2 != 0)
                 ) u_band (
                     .clk(clk), .rst(rst), .core_rst(rst | ~run[g]), .lo_period(set[16*g+22][7:0]), .l_sum_cfg(set[16*g+23]), .lo_we(at[16*g+16]),
                     .tab_addr(tab), .table_err(b_err[g]), .lo_word(wd), .coef_we(at[16*g+17]), .coef(wd[17:0]), .gain_mult(set[16*g+20][17:0]),
@@ -224,7 +225,8 @@ module broadcast_core #(
         if (HAS[1] && T2 != 0) begin : g_dvbt2
             wire [RW-1:0] row_at = {t2_row[9:8], ra[12:3]};
             dvbt2_ref #(
-                .LOG2_N(LOG2_N), .UP(OF_UP), .DOWN(OF_DOWN), .N_TAPS(OF_TAPS), .PAR(OF_PAR), .EXT_MEM(EXT_MEM), .COPY(T2_COPY), .MAX_GUARD(T2_GUARD)
+                .LOG2_N(LOG2_N), .UP(OF_UP), .DOWN(OF_DOWN), .N_TAPS(OF_TAPS), .PAR(OF_PAR), .EXT_MEM(EXT_MEM), .COPY(T2_COPY), .MAX_GUARD(T2_GUARD),
+                .MUL3(MUL3)
             ) u_dvbt2 (
                 .clk(clk), .rst(rst | ~run[2]), .a_we(at[7'h30]), .b_we(at[7'h31]), .tw_we(at[7'h32]), .eq_we(at[7'h33]), .kind_we(at[7'h70]),
                 .pn_we(at[7'h71]), .tab_addr(tab), .tab_a(high), .tab_b(wd[17:0]), .table_err(v_err), .a_mult(set[7'h34][17:0]),

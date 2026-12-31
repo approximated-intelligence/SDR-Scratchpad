@@ -7,6 +7,7 @@
 // DOWN2 > 1 adds a second filter behind the first one that changes the rate by UP2 / DOWN2. Close to the width of the signal, as with 50 to 25/3 MS/s,
 // two short filters (27 taps by 3, 95 taps by 2) do what one of 300 taps would. DOWN2 = 1 leaves it out.
 // FOLD = 1: symmetric taps, half the lanes for the same speed, see resample_poly. A filter with UP2 > 1 cannot do that.
+// LUT = 1: the LO table and the samples of the filters go to LUT RAM, see ram_sdp.
 // Real IF: tie in_im to zero. The input can't wait: overrun pulses if a sample was lost.
 module ddc #(
     parameter LO_PERIOD = 8,
@@ -30,7 +31,8 @@ module ddc #(
     parameter DOWN2     = 1,
     parameter N_TAPS2   = 95,
     parameter PAR2      = 5,
-    parameter FOLD      = 0
+    parameter FOLD      = 0,
+    parameter LUT       = 0
 ) (
     input  wire                     clk,
     input  wire                     rst,
@@ -69,7 +71,7 @@ module ddc #(
     wire lo_ok = lo_addr < LO_PERIOD;
     wire [AW-1:0] ph_now = in_start ? {AW{1'b0}} : ph;
     wire signed [LO_W-1:0] w_re, w_im;
-    ram_sdp #(.W(2 * LO_W), .DEPTH(LO_PERIOD), .AW(AW)) u_lo (
+    ram_sdp #(.W(2 * LO_W), .DEPTH(LO_PERIOD), .AW(AW), .LUT(LUT)) u_lo (
         .clk(clk), .we(lo_we & lo_ok), .waddr(lo_addr[AW-1:0]), .wdata({lo_re, lo_im}),
         .re(in_valid), .raddr(ph_now), .rdata({w_re, w_im})
     );
@@ -107,7 +109,7 @@ module ddc #(
     wire signed [OUT_W-1:0] d_re, d_im;
     resample_poly #(
         .UP(UP), .DOWN(DOWN), .N_TAPS(N_TAPS), .PAR(PAR), .X_W(MIX_W), .COEF_W(COEF_W), .ACC_W(ACC_W),
-        .MID_W(MID_W), .MULT_W(MULT_W), .SH2_W(SH2_W), .OUT_W(OUT_W), .ROUND(ROUND), .SAT(SAT), .SYM(0), .FOLD(FOLD)
+        .MID_W(MID_W), .MULT_W(MULT_W), .SH2_W(SH2_W), .OUT_W(OUT_W), .ROUND(ROUND), .SAT(SAT), .SYM(0), .FOLD(FOLD), .LUT(LUT)
     ) u_dec (
         .clk(clk), .rst(rst), .coef_we(coef_we), .coef_addr(coef_addr), .coef_err(c1_err), .coef(coef),
         .gain_mult(gain_mult), .gain_sh(gain_sh),
@@ -120,7 +122,7 @@ module ddc #(
             // the frame mark comes one clock after the last sample, too late for in_last: streams only
             resample_poly #(
                 .UP(UP2), .DOWN(DOWN2), .N_TAPS(N_TAPS2), .PAR(PAR2), .X_W(OUT_W), .COEF_W(COEF_W), .ACC_W(ACC_W),
-                .MID_W(MID_W), .MULT_W(MULT_W), .SH2_W(SH2_W), .OUT_W(OUT_W), .ROUND(ROUND), .SAT(SAT), .SYM(0), .FOLD(FOLD && UP2 == 1)
+                .MID_W(MID_W), .MULT_W(MULT_W), .SH2_W(SH2_W), .OUT_W(OUT_W), .ROUND(ROUND), .SAT(SAT), .SYM(0), .FOLD(FOLD && UP2 == 1), .LUT(LUT)
             ) u_dec2 (
                 .clk(clk), .rst(rst), .coef_we(coef2_we), .coef_addr(coef_addr), .coef_err(c2_err), .coef(coef), .gain_mult(gain2_mult),
                 .gain_sh(gain2_sh), .in_valid(d_valid), .in_ready(t_ready), .in_last(1'b0), .in_re(d_re), .in_im(d_im),

@@ -18,6 +18,7 @@ module dvbt2_ref #(
     parameter COPY      = 1,
     parameter MAX_GUARD = 64,
     parameter SLACK     = 128,
+    parameter MUL3      = 0,
     parameter DELAY     = (2 * ((1 << LOG2_N) + (MAX_GUARD << (LOG2_N - 8))) + 2048) / UP * DOWN,
     parameter RW        = LOG2_N - 3,
     parameter EW        = $clog2(DELAY + SLACK)
@@ -111,7 +112,7 @@ module dvbt2_ref #(
     wire a_rdy, a_vld, a_ovf, a_err, b_rdy, b_vld, b_ovf, b_err, x_late, x_ovf, al_lost, w_lost;
     wire signed [15:0] a_re, a_im, b_re, b_im, x_re, x_im;
     assign table_err = a_err | b_err | (tw_we & (tab_addr >= N_TW)) | ((eq_we | kind_we) & (tab_addr >= N_EQ)) | (pn_we & (|tab_addr[15:8]));
-    resample_poly #(.UP(UP), .DOWN(DOWN), .N_TAPS(N_TAPS), .PAR(PAR), .MID_W(25)) u_a (
+    resample_poly #(.UP(UP), .DOWN(DOWN), .N_TAPS(N_TAPS), .PAR(PAR), .MID_W(25), .LUT(1)) u_a (
         .clk(clk), .rst(rst), .coef_we(a_we), .coef_addr(tab_addr), .coef_err(a_err), .coef(tab_b), .gain_mult(a_mult), .gain_sh(a_sh),
         .in_valid(in_valid), .in_ready(a_rdy), .in_last(1'b0), .in_re(in_re), .in_im(in_im), .out_valid(a_vld), .out_re(a_re),
         .out_im(a_im), .frame_done(), .ovf(a_ovf)
@@ -119,7 +120,7 @@ module dvbt2_ref #(
     start_at u_start (
         .clk(clk), .rst(rst), .in_valid(a_vld), .run(run), .arm(arm), .at(start), .count(count), .running(running)
     );
-    p1_find u_p1 (
+    p1_find #(.MUL3(MUL3)) u_p1 (
         .clk(clk), .rst(rst), .go(p1_go), .span(p1_span), .done(p1_done), .in_valid(a_vld), .in_re(a_re), .in_im(a_im), .number(count),
         .place(p1_place), .peak_re(p1_re), .peak_im(p1_im)
     );
@@ -127,7 +128,7 @@ module dvbt2_ref #(
     reg q_vld;
     reg signed [15:0] q_re, q_im;
     wire tick, tick_on, x_vld, x_end;
-    dvbt2_remod #(.LOG2_N(LOG2_N), .TAG_W(TAG_W)) u_rx (
+    dvbt2_remod #(.LOG2_N(LOG2_N), .TAG_W(TAG_W), .MUL3(MUL3)) u_rx (
         .clk(clk), .rst(rst), .run(running), .nco(nco), .qam(qam), .guard(guard), .frame_len(frame_len), .gap(gap), .n_p2(n_p2),
         .closing(closing), .half(half), .recip(recip), .dx(dx), .dy(dy), .m_mid(m_mid), .m_low(m_low), .prbs_mid(prbs_mid),
         .prbs_low(prbs_low), .amp_sp(amp_sp), .amp_cp(amp_cp), .dc_zero(dc_zero), .track_clock(track_clock), .tw_we(tw_we),
@@ -179,7 +180,7 @@ module dvbt2_ref #(
         lost <= ~rst & ((in_valid & ~a_rdy) | (y_vld & ~b_rdy) | x_late | al_lost | w_lost | (step & want));
         ovf  <= ~rst & (a_ovf | x_ovf | b_ovf);
     end
-    resample_poly #(.UP(DOWN), .DOWN(UP), .N_TAPS(N_TAPS), .PAR(PAR), .MID_W(25)) u_b (
+    resample_poly #(.UP(DOWN), .DOWN(UP), .N_TAPS(N_TAPS), .PAR(PAR), .MID_W(25), .LUT(1)) u_b (
         .clk(clk), .rst(rst), .coef_we(b_we), .coef_addr(tab_addr), .coef_err(b_err), .coef(tab_b), .gain_mult(b_mult), .gain_sh(b_sh),
         .in_valid(y_vld), .in_ready(b_rdy), .in_last(1'b0), .in_re(y[31:16]), .in_im(y[15:0]), .out_valid(b_vld), .out_re(b_re),
         .out_im(b_im), .frame_done(), .ovf(b_ovf)

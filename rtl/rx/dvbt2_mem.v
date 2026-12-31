@@ -5,7 +5,8 @@
 module dvbt2_mem #(
     parameter LOG2_N = 14,
     parameter HALV_F = 6,
-    parameter HALV_I = 8
+    parameter HALV_I = 8,
+    parameter MUL3   = 0
 ) (
     input  wire              clk,
     input  wire              rst,
@@ -46,7 +47,7 @@ module dvbt2_mem #(
     wire [4*AW-1:0] f_ra, f_wa;
     wire [4*36-1:0] f_wd;
     wire [4*36-1:0] q[0:1];
-    fft_quad #(.LOG2_N(LOG2_N), .W(18), .HALV_F(HALV_F), .HALV_I(HALV_I)) u_fft (
+    fft_quad #(.LOG2_N(LOG2_N), .W(18), .HALV_F(HALV_F), .HALV_I(HALV_I), .MUL3(MUL3)) u_fft (
         .clk(clk), .rst(rst), .tw_we(tw_we), .tw_addr(tw_addr), .tw_cos(tw_cos), .tw_sin(tw_sin), .start(start), .inverse(inverse),
         .busy(busy), .ra(f_ra), .rd(swap ? q[0] : q[1]), .we(f_we), .wa(f_wa), .wd(f_wd), .ovf(ovf)
     );

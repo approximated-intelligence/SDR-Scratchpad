@@ -7,12 +7,13 @@
 // Word a is at address a >> 2 of the bank that the sum of its base-4 digits, counted from the top, gives modulo 4. An odd LOG2_N leaves
 // bit 0 over, it counts twice. So the four words of a butterfly are always in different banks. Reads take one clock.
 // Twiddles: product of two small tables that the processor loads, index 0 to 255: cos and sin of 2 pi index / 256,
-// from index 256 on: 2 pi (index - 256) / N, up to N / 256 of them.
+// from index 256 on: 2 pi (index - 256) / N, up to N / 256 of them. MUL3 = 1: their three products take 3 multipliers each instead of 4.
 module fft_quad #(
     parameter LOG2_N = 14,
     parameter W      = 18,
     parameter HALV_F = 6,
-    parameter HALV_I = 8
+    parameter HALV_I = 8,
+    parameter MUL3   = 0
 ) (
     input  wire                      clk,
     input  wire                      rst,
@@ -134,7 +135,7 @@ module fft_quad #(
                 .re(1'b1), .raddr(k_2[g][FW-1:0]), .rdata(tf)
             );
             wire signed [W-1:0] p_re, p_im;
-            complex_mul_round #(.X_W(W), .W_W(W), .OUT_W(W), .SH(W - 1), .ROUND(1), .SAT(1), .SYM(1)) u_mul (
+            complex_mul_round #(.X_W(W), .W_W(W), .OUT_W(W), .SH(W - 1), .ROUND(1), .SAT(1), .SYM(1), .MUL3(MUL3)) u_mul (
                 .clk(clk), .rst(rst), .in_valid(1'b1), .x_re(tc[W+:W]), .x_im(tc[0+:W]), .w_re(tf[W+:W]), .w_im(tf[0+:W]),
                 .out_valid(), .y_re(p_re), .y_im(p_im), .ovf()
             );
