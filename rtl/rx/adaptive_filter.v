@@ -17,6 +17,7 @@
 // not be longer than a block, and l_blk may only change in reset. act_tag belongs to the sample that enters the filter.
 // late_x is the x that enters the filter with in_valid & in_ready: x itself without waiting.
 // RAMP_F > 0: the taps glide to the new ones in 2**RAMP_F steps at the start of a block.
+// AT_BORDER = 0: new taps start with the next sample instead of the next block; only with RAMP_F = 0 and WAIT = 0.
 // restart: x and d are other signals from now on. The sums of this block are dropped and the average of the solver starts again.
 // MUL3 = 1: 9 multipliers of 25x18 per lane instead of 12, for some more logic and with the same result bit by bit.
 // A sample takes N_TAPS / PAR clocks, in_ready is low in between.
@@ -28,6 +29,7 @@ module adaptive_filter #(
     parameter ACC_W     = 54,
     parameter TAG_W     = 16,
     parameter RAMP_F    = 0,
+    parameter AT_BORDER = 1,
     parameter RAMP_STEP = 16,
     parameter EARLY     = 0,
     parameter WAIT      = 0,
@@ -221,7 +223,7 @@ module adaptive_filter #(
     wire t_gain = own ? v_gain : gain_we;
     wire [15:0] t_addr = own ? v_addr : coef_addr;
     wire bank, load_bank, coef_en, gain_en;
-    tap_bank_ctrl #(.N_TAPS(N_TAPS), .TAG_W(TAG_W), .DRAIN(T + $clog2(PAR) + 8)) u_ctrl (
+    tap_bank_ctrl #(.N_TAPS(N_TAPS), .TAG_W(TAG_W), .DRAIN(T + $clog2(PAR) + 8), .AT_BORDER(AT_BORDER)) u_ctrl (
         .clk(clk), .rst(rst), .take(take), .border(turn), .bank(bank), .act_tag(act_tag), .act_live(act_live), .coef_we(t_we),
         .coef_addr(t_addr), .gain_we(t_gain), .commit(own ? v_commit : commit), .commit_tag(own ? v_tag : commit_tag),
         .load_ready(load_ready), .load_bank(load_bank), .coef_en(coef_en), .gain_en(gain_en), .load_err(load_err)

@@ -216,42 +216,69 @@ def test_early_taps_reach_before_the_reference(tmp_path: Path) -> None:
     assert rest_db(out=out, d=np.r_[np.zeros(4), ahead[:-4]], block=3) < -35
 
 
+def loads(*, rows: int, sets: dict[int, np.ndarray]) -> dict:
+    """The processor writes each set of taps from its clock on, one word per clock, then commits them."""
+    names = ("coef_we", "coef_addr", "coef_re", "coef_im", "gain_we", "commit")
+    cols = {k: np.zeros(rows, dtype=int) for k in names}
+    for start, taps in sets.items():
+        part = slice(start, start + N)
+        w = np.rint(taps * 2**16)
+        cols["coef_we"][part] = 1
+        cols["coef_addr"][part] = np.arange(N)
+        cols["coef_re"][part], cols["coef_im"][part] = w.real, w.imag
+        cols["gain_we"][start] = cols["commit"][start + N + 1] = 1
+    widths = {"coef_addr": 16, "coef_re": 18, "coef_im": 18}
+    return {
+        **{k: (widths.get(k, 1), v) for k, v in cols.items()},
+        "method": (2, 0),
+        "gain_mult": (18, 65536),
+        "gain_sh": (5, 15),
+    }
+
+
 def test_processor_solves(tmp_path: Path) -> None:
     """The same sums, solved with numpy and written as the processor does: block 0 solves for block 2."""
     x, d, path = signals(blocks=4, width=0.76, gain=1.0)
     rows = len(x) * CLOCKS
     start = BLOCK * CLOCKS + 200
-    cols = {
-        k: np.zeros(rows, dtype=int)
-        for k in (
-            "coef_we",
-            "coef_addr",
-            "coef_re",
-            "coef_im",
-            "gain_we",
-            "commit",
-            "sum_done",
-        )
-    }
-    for i, w in enumerate(np.rint(path * 2**16)):
-        cols["coef_we"][start + i] = 1
-        cols["coef_addr"][start + i] = i
-        cols["coef_re"][start + i], cols["coef_im"][start + i] = (
-            int(w.real),
-            int(w.imag),
-        )
-    cols["gain_we"][start] = cols["commit"][start + N + 1] = 1
-    cols["sum_done"][[start, start + BLOCK * CLOCKS, start + 2 * BLOCK * CLOCKS]] = 1
-    widths = {"coef_addr": 16, "coef_re": 18, "coef_im": 18}
-    extra = {k: (widths.get(k, 1), v) for k, v in cols.items()}
-    extra = {
-        **extra,
-        "method": (2, 0),
-        "gain_mult": (18, 65536),
-        "gain_sh": (5, 15),
-    }
+    done = np.zeros(rows, dtype=int)
+    done[[start, start + BLOCK * CLOCKS, start + 2 * BLOCK * CLOCKS]] = 1
+    extra = {**loads(rows=rows, sets={start: path}), "sum_done": (1, done)}
     out = run(tmp=tmp_path, x=x, d=d, extra=extra)
     assert rest_db(out=out, d=d, block=1) > -1
     assert rest_db(out=out, d=d, block=2) < -35
     assert not out["sum_lost"].any()
+    assert not out["load_err"].any()
+
+
+@pytest.mark.parametrize("at_border", [0, 1])
+def test_taps_switch_when_they_are_ready_or_at_the_border(
+    tmp_path: Path, at_border: int
+) -> None:
+    """Two sets of taps, committed in the middle of blocks 0 and 1. With AT_BORDER = 0 the next sample has them, with 1 the next block.
+    Every sample is filtered with one whole set: with none before the first, never with a mixture."""
+    short = 500
+    x, d, first = (v[: 3 * short] for v in signals(blocks=1, width=0.76, gain=1.0))
+    second = 1j * first[::-1]
+    starts = [CLOCKS * at + 5 for at in (short // 3, short + short // 2)]
+    sets = dict(zip(starts, (first, second), strict=True))
+    out = run(
+        tmp=tmp_path,
+        x=x,
+        d=d,
+        extra={**loads(rows=len(x) * CLOCKS, sets=sets), "l_blk": (32, short)},
+        SOLVER=0,
+        AT_BORDER=at_border,
+    )
+    # the commit follows the last tap; it holds for the first sample after its clock
+    ready = [(start + N + 1) // CLOCKS + 1 for start in starts]
+    turns = [short, 2 * short] if at_border else ready
+    want = np.zeros(len(x), dtype=complex)
+    want[turns[0] :] = np.convolve(x, first)[turns[0] : len(x)]
+    want[turns[1] :] = np.convolve(x, second)[turns[1] : len(x)]
+    v = out["out_valid"] == 1
+    y, e = (out[k + "_re"][v] + 1j * out[k + "_im"][v] for k in "ye")
+    assert len(y) == len(x)
+    assert np.abs(y - want).max() < 2
+    assert np.abs(e + y - d).max() < 2
     assert not out["load_err"].any()
