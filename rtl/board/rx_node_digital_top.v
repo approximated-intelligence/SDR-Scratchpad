@@ -5,11 +5,16 @@
 // All converters get the same clock, so all channels are taken with DCO1, the only one on a clock pin of its own. The data are stable around the rising edge;
 // CAPTURE_FALL = 1 takes them at the falling one. An over-range word is left as it is, the converter clips.
 // Core clock: 50 MHz * 16 / 5 = 160 MHz.
+// T2 = 1 with LOG2_N = 14 or 15 builds the DVB-T2 receiver for 16K or 32K in the place of the DVB-T receiver, see broadcast_core. 32K has no room for
+// the copy of the received signal: T2_COPY = 0, its signal pair cannot go to the filter.
 module rx_node_digital_top #(
     parameter N_ANT        = 3,
     parameter N_LE         = 5,
     parameter [7:0] HAS    = (N_ANT > 3) ? 8'hE6 : 8'hE7,
-    parameter CAPTURE_FALL = 0
+    parameter CAPTURE_FALL = 0,
+    parameter T2           = 0,
+    parameter LOG2_N       = 13,
+    parameter T2_COPY      = (LOG2_N < 15)
 ) (
     input  wire [14*N_ANT-1:0] d,
     input  wire        dco1,
@@ -54,7 +59,7 @@ module rx_node_digital_top #(
     endgenerate
     always @(posedge dco) word <= pin;
 
-    rx_node_shell #(.ID(32'h44494730 + N_ANT), .HAS(HAS), .N_ANT(N_ANT), .N_LE(N_LE), .LO_PERIOD(125)) u_shell (
+    rx_node_shell #(.ID(32'h44494730 + N_ANT), .HAS(HAS), .T2(T2), .LOG2_N(LOG2_N), .T2_COPY(T2_COPY), .N_ANT(N_ANT), .N_LE(N_LE), .LO_PERIOD(125)) u_shell (
         .adc_clk(dco), .adc(word), .clk(clk), .clk_ok(locked), .clk_reset(clk_reset), .adc_delay(), .rf_sck(rf_sck), .rf_sdi(rf_sdi),
         .rf_sdo(rf_sdo), .rf_latch(rf_latch), .rf_oe_n(rf_oe_n), .le(le), .lock(lock),
         .led(led), .usb_sck(usb_sck), .usb_cs_n(usb_cs_n), .usb_mosi(usb_mosi), .usb_miso(usb_miso), .usb_tx(usb_tx),

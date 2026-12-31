@@ -1,8 +1,8 @@
 `default_nettype none
 // ref_align: puts a received signal and the clean copy that a receiver has built of it side by side again.
 //
-// Sample m of ref_* belongs to sample m - DELAY of in_*; it may come any time up to SLACK samples after sample m. Each ref_valid gives
-// one pair: s = received, r = clean (or s as well while use_ref = 0). The first DELAY pairs are zero.
+// Sample m of ref_* belongs to sample m - delay of in_*; it may come any time up to SLACK samples after sample m. delay is constant while
+// rst = 0 and at most DELAY. Each ref_valid gives one pair: s = received, r = clean (or s as well while use_ref = 0). The first delay pairs are zero.
 // old_valid: a new sample together with the one LAG samples before it, for guard_corr. The first LAG old samples are zero.
 // lost pulses when the reference comes faster than one sample in 3 clocks. The memory can be outside, see ram_big.
 module ref_align #(
@@ -15,6 +15,7 @@ module ref_align #(
 ) (
     input  wire          clk,
     input  wire          rst,
+    input  wire [  31:0] delay,
     input  wire          use_ref,
     input  wire          in_valid,
     input  wire [  31:0] in_word,
@@ -39,7 +40,7 @@ module ref_align #(
     reg [31:0] ref_q, ref_1;
     wire [31:0] m_q;
     wire read_ref = pend & ~old_req;
-    wire early = (lead != DELAY);
+    wire early = (lead != delay[AW-1:0]);
     assign old_word = old_ok_1 ? m_q : 32'd0;
     ram_big #(.W(32), .DEPTH(DEPTH), .AW(AW), .EXT_MEM(EXT_MEM)) u_mem (
         .clk(clk), .we(in_valid), .waddr(wp), .wdata(in_word), .re(1'b1), .raddr(old_req ? lp : rp), .rdata(m_q), .ext_we(ext_we),

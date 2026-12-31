@@ -98,7 +98,7 @@ module dab_ref #(
         .sym_size(sym_size), .sym_apart(sym_apart), .late(x_late), .ovf(x_ovf)
     );
     ref_align #(.DELAY(2 * 2552), .SLACK(300), .LAG(2048)) u_align (
-        .clk(clk), .rst(rst), .use_ref(use_ref), .in_valid(q_vld), .in_word({q_re, q_im}), .ref_valid(x_vld), .ref_word({x_re, x_im}),
+        .clk(clk), .rst(rst), .delay(2 * 2552), .use_ref(use_ref), .in_valid(q_vld), .in_word({q_re, q_im}), .ref_valid(x_vld), .ref_word({x_re, x_im}),
         .out_valid(out_valid), .s(s), .r(r), .old_valid(old_vld), .new_word(new_w), .old_word(old_w), .lost(al_lost),
         .ext_we(), .ext_waddr(), .ext_wdata(), .ext_re(), .ext_raddr(), .ext_rdata(32'd0)
     );

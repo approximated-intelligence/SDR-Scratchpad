@@ -92,6 +92,7 @@ module dvbt_ref #(
     wire a_rdy, a_vld, a_ovf, a_err, b_rdy, b_vld, b_ovf, b_err, x_vld, x_late, x_ovf, al_lost, old_vld;
     wire signed [15:0] a_re, a_im, b_re, b_im, x_re, x_im;
     wire [31:0] new_w, old_w;
+    localparam [31:0] TWO_SYM = 2 * SYM_LEN;
     localparam N_TW = 1 << (LOG2_N - 2), N_EQ = 1704 * ((1 << LOG2_N) / 2048) + 1;
     assign table_err = a_err | b_err | (tw_we & (tab_addr >= N_TW)) | (eq_we & (tab_addr >= N_EQ));
     resample_poly #(.UP(UP), .DOWN(DOWN), .N_TAPS(N_TAPS), .PAR(PAR), .MID_W(25)) u_a (
@@ -127,7 +128,7 @@ module dvbt_ref #(
         .out_im(b_im), .frame_done(), .ovf(b_ovf)
     );
     ref_align #(.DELAY(2 * SYM_LEN), .SLACK(SLACK), .LAG(LAG), .EXT_MEM(EXT_MEM), .AW(EW)) u_align (
-        .clk(clk), .rst(rst), .use_ref(use_ref), .in_valid(in_valid), .in_word({in_re, in_im}), .ref_valid(b_vld), .ref_word({b_re, b_im}),
+        .clk(clk), .rst(rst), .delay(TWO_SYM), .use_ref(use_ref), .in_valid(in_valid), .in_word({in_re, in_im}), .ref_valid(b_vld), .ref_word({b_re, b_im}),
         .out_valid(out_valid), .s(s), .r(r), .old_valid(old_vld), .new_word(new_w), .old_word(old_w), .lost(al_lost), .ext_we(ext_we),
         .ext_waddr(ext_waddr), .ext_wdata(ext_wdata), .ext_re(ext_re), .ext_raddr(ext_raddr), .ext_rdata(ext_rdata)
     );

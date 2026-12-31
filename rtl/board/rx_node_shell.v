@@ -50,7 +50,11 @@ module rx_node_shell #(
     parameter OF_DOWN    = 35,
     parameter OF_TAPS    = 895,
     parameter OF_PAR     = 2,
-    parameter LAG        = 8192 / OF_UP * OF_DOWN,
+    parameter LOG2_N     = 13,
+    parameter T2         = 0,
+    parameter T2_COPY    = (LOG2_N < 15),
+    parameter T2_GUARD   = 64,
+    parameter LAG        = (1 << LOG2_N) / OF_UP * OF_DOWN,
     parameter SYM_LEN    = LAG / 8 * 9,
     parameter BIN        = 32
 ) (
@@ -279,7 +283,7 @@ module rx_node_shell #(
         .HAS(HAS), .N_ANT(N_ANT), .LO_PERIOD(LO_PERIOD), .DOWN(DOWN), .N_DDC(N_DDC), .PAR_DDC(PAR_DDC), .UP2(UP2), .DOWN2(DOWN2), .N_DDC2(N_DDC2),
         .PAR_DDC2(PAR_DDC2), .EXT_MEM(EXT_MEM), .N_TAPS(N_TAPS), .PAR_FIR(PAR_FIR), .L_BLK(L_BLK), .SOLVER(SOLVER), .PAR_SOLVE(PAR_SOLVE), .LATTICE(LATTICE), .MUL3(MUL3), .FOLD(FOLD),
         .FIR_EARLY(FIR_EARLY), .FIR_WAIT(FIR_WAIT), .RAMP_F(RAMP_F), .RAMP_STEP(RAMP_STEP), .L_SUM(L_SUM), .PAR_NULL(PAR_NULL), .BYPASS_BF(BYPASS_BF), .REC_AW(REC_AW), .OF_UP(OF_UP),
-        .OF_DOWN(OF_DOWN), .OF_TAPS(OF_TAPS), .OF_PAR(OF_PAR), .LAG(LAG), .SYM_LEN(SYM_LEN), .BIN(BIN)
+        .OF_DOWN(OF_DOWN), .OF_TAPS(OF_TAPS), .OF_PAR(OF_PAR), .LAG(LAG), .SYM_LEN(SYM_LEN), .BIN(BIN), .LOG2_N(LOG2_N), .T2(T2), .T2_COPY(T2_COPY), .T2_GUARD(T2_GUARD)
     ) u_core (
         .clk(clk), .rst(core_rst), .wr_en(c_we & is_core), .wr_addr(c_addr), .wr_data(c_wdata), .rd_en(c_re & is_core), .rd_addr(c_addr),
         .rd_data(c_q), .irq(irq_c), .in_valid(a_vld), .in_lost(a_lost), .in_adc(a_word), .rec_clk(fclk), .rec_valid(r_vld),

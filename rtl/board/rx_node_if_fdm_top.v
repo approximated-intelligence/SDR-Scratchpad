@@ -7,11 +7,16 @@
 // by 0 to 31 steps of 78 ps, to be found with the test pattern of the converter.
 // OFFSET_BINARY = 1 if DFS is strapped high.
 // Core clock: 125 MHz * 8 / 6.25 = 160 MHz, delay reference 1000 / 5 = 200 MHz.
+// T2 = 1 with LOG2_N = 14 or 15 builds the DVB-T2 receiver for 16K or 32K in the place of the DVB-T receiver, see broadcast_core. 32K has no room for
+// the copy of the received signal: T2_COPY = 0, its signal pair cannot go to the filter.
 module rx_node_if_fdm_top #(
     parameter N_ANT         = 3,
     parameter N_LE          = 5,
     parameter [7:0] HAS     = (N_ANT > 3) ? 8'hE6 : 8'hE7,
-    parameter OFFSET_BINARY = 0
+    parameter OFFSET_BINARY = 0,
+    parameter T2            = 0,
+    parameter LOG2_N        = 13,
+    parameter T2_COPY       = (LOG2_N < 15)
 ) (
     input  wire [7*N_ANT-1:0] d_p,
     input  wire [7*N_ANT-1:0] d_m,
@@ -75,7 +80,7 @@ module rx_node_if_fdm_top #(
     always @(posedge dco) word <= bits ^ {N_ANT{flip, 13'd0}};
 
     rx_node_shell #(
-        .ID(32'h49464430 + N_ANT), .HAS(HAS), .N_ANT(N_ANT), .N_LE(N_LE), .LO_PERIOD(125), .DOWN(5), .N_DDC(19), .PAR_DDC(4), .UP2(2), .DOWN2(5), .N_DDC2(75), .PAR_DDC2(3),
+        .ID(32'h49464430 + N_ANT), .HAS(HAS), .T2(T2), .LOG2_N(LOG2_N), .T2_COPY(T2_COPY), .N_ANT(N_ANT), .N_LE(N_LE), .LO_PERIOD(125), .DOWN(5), .N_DDC(19), .PAR_DDC(4), .UP2(2), .DOWN2(5), .N_DDC2(75), .PAR_DDC2(3),
         .N_TAPS(48), .PAR_FIR(3)
     ) u_shell (
         .adc_clk(dco), .adc(word), .clk(clk), .clk_ok(locked), .clk_reset(clk_reset), .adc_delay(delays), .rf_sck(rf_sck), .rf_sdi(rf_sdi),

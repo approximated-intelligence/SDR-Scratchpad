@@ -3,7 +3,8 @@
 // signal itself (minimum mean square error: weights = inverse of the antenna covariance times these sums).
 //
 // The clean copy r comes much later than the antenna samples z. So go stores every STEP-th antenna sample, LEN of them, and waits
-// until ref_align delivers the pairs that belong to them. Pair number p after reset belongs to sample p - DELAY.
+// until ref_align delivers the pairs that belong to them. Pair number p after reset belongs to sample p - delay,
+// delay is constant while rst = 0 and at most DELAY.
 // done rises when all sums are there and stays until the next go. sum_adr: 0 .. N_ANT - 1 the antennas, N_ANT the power of r.
 // One multiplier; STEP samples have to last at least 10 * (N_ANT + 1) + 4 clocks.
 module ref_corr #(
@@ -16,6 +17,7 @@ module ref_corr #(
 ) (
     input  wire                    clk,
     input  wire                    rst,
+    input  wire        [     31:0] delay,
     input  wire                    go,
     output reg                     done,
     input  wire                    in_valid,
@@ -41,7 +43,7 @@ module ref_corr #(
     always @(posedge clk)
         if (rst) begin
             n_in      <= {CW{1'b0}};
-            n_ref     <= {CW{1'b0}} - DELAY;
+            n_ref     <= {CW{1'b0}} - delay[CW-1:0];
             on        <= 1'b0;
             following <= 1'b0;
             put       <= {(AW + 1) {1'b0}};

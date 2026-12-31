@@ -177,6 +177,9 @@ TOP_digital_4 := rx_node_digital_top -set N_ANT 4
 TOP_if_fdm_3  := rx_node_if_fdm_top
 TOP_if_fdm_4  := rx_node_if_fdm_top -set N_ANT 4
 TOP_fpga      := trx_v4_fpga_top
+# DVB-T2 instead of DVB-T, not in rtl-synth: make generated/fpga_digital_3_t2_16k.stat
+TOP_digital_3_t2_16k := rx_node_digital_top -set T2 1 -set LOG2_N 14
+TOP_digital_3_t2_32k := rx_node_digital_top -set T2 1 -set LOG2_N 15
 SYNTH_xc7     := synth_xilinx -family xc7 -flatten
 SYNTH_fpga    := synth_ice40 -device u -dsp -spram
 

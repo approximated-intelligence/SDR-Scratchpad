@@ -6,6 +6,9 @@
 // HAS leaves blocks out: bit 0 band 1, 1 DVB-T receiver, 2 DVB-T decoder, 3 DAB receiver, 4 DAB decoder, 5 adaptive filter, 6 ref_corr,
 // 7 recorder. What is left out reads as 0.
 //
+// T2 = 1 puts the DVB-T2 receiver dvbt2_ref in the place of the DVB-T receiver, with LOG2_N = 14 or 15: up to the clean signal, without a decoder.
+// Two of its limits: no rotated constellations, one constellation for all cells of a frame.
+//
 // fir_*: the stream of the adaptive filter for a block outside, see FILTER STREAM below.
 //
 // Registers, byte addresses. Page 0: settings read back what was written. Tables go to the word TAB_ADDR, which then counts up. A gain is
@@ -20,6 +23,10 @@
 //     +10 GAIN  +14 GAIN2  +18 LO_PERIOD  +1C samples per sum
 //   DVB-T:  0C0 table taps in  0C4 table taps back  0C8 table twiddles (cos, sin)  0CC table equaliser (re, im)  0D0 GAIN_IN  0D4 GAIN_BACK
 //     0D8 NCO  0DC START_AT  0E0 CONTROL qam[1:0] sp0[3:2] clean copy on[4] dc_zero[5] track_clock[6] row_auto[7] row_first[11:8] rate[14:12]
+//   DVB-T2 (T2 = 1): registers of DVB-T, 0E0 with the constellation of dvbt2_remod and without sp0, row_first and rate; START bit 5 looks for P1
+//     1A0 frame_len[11:0] n_p2[15:12] guard[22:16] closing[23]  1A4 gap[12:0] dx[20:16] dy[28:24]  1A8 half  1AC recip  1B0 m_mid[6:0] m_low[14:8]
+//     1B4 prbs_mid[10:0] prbs_low[26:16]  1B8 amp_sp  1BC amp_cp  1C0 table carriers  1C4 table frame sequence  1C8 delay of the clean copy
+//     1CC samples to search for P1  1D0 row_first[6:0] page of the row[9:8]. Write 1A0 to 1BC and 1C8 before RUN bit 2.
 //   DAB:  100 table taps  104 table twiddles (cos, sin)  108 table phase reference (-, value)  10C table decoder settings  110 GAIN
 //     114 NCO  118 START_AT  11C CONTROL clean copy on[0] find[1] track_nco[2] track_clock[3]  120 SUBCHANNEL first[9:0] count[25:16]
 //   Filter:  140 table taps (re, im)  144 GAIN  148 CONTROL signal[1:0] swap[2] method[5:4] forget[11:8] step[15:12] ridge[20:16]
@@ -31,6 +38,7 @@
 //   power  1028 packets  102C bad ones  1030 corrected bytes  1034 DAB samples  1038 place of the null symbol  103C symbol[14:8] shift[7:0]
 //   1040 DAB frequency  1044 size  1048 distance  104C DAB byte, takes it: valid[31] FIC[10] first[9] last[8]
 //   1050 tags of filter sums and taps  1054 DVB-T distance  1058 stretch[2:1] tps_neg[0]
+//   DVB-T2:  1060 first sample behind P1  1064 1068 its size, re, im. STATUS bit 3: search is over
 //   1100 + 80 * band + 8 * sum: sums of the band, low word first, see beamformer
 //   1200 + 10 * antenna: antenna times clean signal re low, high, im low, high; then the power of the clean signal
 // Pages 2, 3: DVB-T guard sums, 10 per bin like 1200. Page 4: DAB guard sums. Page 5: filter sums, address sig[11] lag[10:4].
@@ -81,7 +89,12 @@ module broadcast_core #(
     parameter LAG        = (1 << LOG2_N) / OF_UP * OF_DOWN,
     parameter SYM_LEN    = LAG / 8 * 9,
     parameter BIN        = (LOG2_N == 13) ? 32 : 30,
-    parameter EW         = $clog2(2 * SYM_LEN + 128)
+    // DVB-T2: longest guard interval in 1/256 that the copy of the received signal has room for, T2_COPY = 0 leaves the copy out
+    parameter T2         = 0,
+    parameter T2_COPY    = 1,
+    parameter T2_GUARD   = 64,
+    parameter T2_DELAY   = (2 * ((1 << LOG2_N) + (T2_GUARD << (LOG2_N - 8))) + 2048) / OF_UP * OF_DOWN,
+    parameter EW         = $clog2(((T2 != 0) ? T2_DELAY : 2 * SYM_LEN) + 128)
 ) (
     input  wire                clk,
     input  wire                rst,
@@ -118,6 +131,7 @@ module broadcast_core #(
     input  wire        [ 31:0] ext_rdata
 );
     localparam ACC_W = 54, N_SUM = N_ANT * N_ANT, SA = $clog2(N_ANT + 1);
+    localparam [31:0] SYM_2 = 2 * SYM_LEN;
     localparam GW = $clog2(SYM_LEN / BIN), RW = LOG2_N - 3, NW = $clog2(N_TAPS);
     wire [31:0] wd = wr_data;
     wire [6:0] wa = wr_addr[8:2];
@@ -153,7 +167,7 @@ module broadcast_core #(
     wire [31:0] dvb = set[7'h38], dab = set[7'h47], sub = set[7'h48], flt = set[7'h52];
     wire [17:0] high = set[7'h08][17:0];
     reg [15:0] tab;
-    wire is_table = (|at[7'h13:7'h10]) | (|at[7'h23:7'h20]) | (|at[7'h33:7'h30]) | (|at[7'h43:7'h40]) | at[7'h50];
+    wire is_table = (|at[7'h13:7'h10]) | (|at[7'h23:7'h20]) | (|at[7'h33:7'h30]) | (|at[7'h43:7'h40]) | at[7'h50] | (|at[7'h71:7'h70]);
     always @(posedge clk)
         if (rst) tab <= 16'd0;
         else if (at[7'h04]) tab <= wd[15:0];
@@ -202,8 +216,33 @@ module broadcast_core #(
     wire [1:0] v_str;
     wire [39:0] v_dist;
     wire [47:0] v_epwr, v_cpwr, v_gre, v_gim;
+    wire [31:0] v_place, v_pre, v_pim;
+    wire [31:0] t2_a = set[7'h68], t2_b = set[7'h69], t2_m = set[7'h6C], t2_p = set[7'h6D], t2_row = set[7'h74];
     generate
-        if (HAS[1]) begin : g_dvbt
+        if (HAS[1] && T2 != 0) begin : g_dvbt2
+            wire [RW-1:0] row_at = {t2_row[9:8], ra[12:3]};
+            dvbt2_ref #(
+                .LOG2_N(LOG2_N), .UP(OF_UP), .DOWN(OF_DOWN), .N_TAPS(OF_TAPS), .PAR(OF_PAR), .EXT_MEM(EXT_MEM), .COPY(T2_COPY), .MAX_GUARD(T2_GUARD)
+            ) u_dvbt2 (
+                .clk(clk), .rst(rst | ~run[2]), .a_we(at[7'h30]), .b_we(at[7'h31]), .tw_we(at[7'h32]), .eq_we(at[7'h33]), .kind_we(at[7'h70]),
+                .pn_we(at[7'h71]), .tab_addr(tab), .tab_a(high), .tab_b(wd[17:0]), .table_err(v_err), .a_mult(set[7'h34][17:0]),
+                .a_sh(set[7'h34][22:18]), .b_mult(set[7'h35][17:0]), .b_sh(set[7'h35][22:18]), .run(run[2]), .arm(go[4]), .start(set[7'h37]),
+                .count(v_count), .running(v_run), .use_ref(dvb[4]), .delay(set[7'h72]), .nco(set[7'h36]), .qam(dvb[1:0]), .guard(t2_a[22:16]),
+                .frame_len(t2_a[11:0]), .gap(t2_b[12:0]), .n_p2(t2_a[15:12]), .closing(t2_a[23]), .half(set[7'h6A][LOG2_N-1:0]),
+                .recip(set[7'h6B][17:0]), .dx(t2_b[20:16]), .dy(t2_b[28:24]), .m_mid(t2_m[6:0]), .m_low(t2_m[14:8]), .prbs_mid(t2_p[10:0]),
+                .prbs_low(t2_p[26:16]), .amp_sp(set[7'h6E][17:0]), .amp_cp(set[7'h6F][17:0]), .dc_zero(dvb[5]), .track_clock(dvb[6]),
+                .in_valid(b_vld[0]), .in_re(b_s[0][31:16]), .in_im(b_s[0][15:0]), .out_valid(v_vld), .s(v_s), .r(v_r), .cell_valid(v_cell),
+                .cell_low(v_low), .cell_re(v_cre), .cell_im(v_cim), .row_first(t2_row[6:0]), .row_auto(dvb[7]), .row_done(go[6]),
+                .row_valid(v_row), .row_tag(v_rtag), .row_adr(row_at), .row_data(v_rdata), .sym_valid(v_sym), .sym_parity(v_odd),
+                .sym_tag(v_stag), .sym_phase(v_phase), .sym_slope(v_slope), .sym_stretch(v_str), .sym_distance(v_dist), .mer_err_pwr(v_epwr),
+                .mer_ref_pwr(v_cpwr), .p1_go(go[5]), .p1_span(set[7'h73]), .p1_done(v_gdone), .p1_place(v_place), .p1_re(v_pre),
+                .p1_im(v_pim), .lost(v_lost), .ovf(v_ovf), .ext_we(ext_we), .ext_waddr(ext_waddr), .ext_wdata(ext_wdata), .ext_re(ext_re),
+                .ext_raddr(ext_raddr), .ext_rdata(ext_rdata)
+            );
+            assign v_neg = 1'b0;
+            assign {v_gre, v_gim} = 96'd0;
+        end else if (HAS[1]) begin : g_dvbt
+            assign {v_place, v_pre, v_pim} = 96'd0;
             dvbt_ref #(
                 .LOG2_N(LOG2_N), .UP(OF_UP), .DOWN(OF_DOWN), .N_TAPS(OF_TAPS), .PAR(OF_PAR), .LAG(LAG), .SYM_LEN(SYM_LEN), .BIN(BIN), .EXT_MEM(EXT_MEM)
             ) u_dvbt (
@@ -222,14 +261,14 @@ module broadcast_core #(
         end else begin : g_no_dvbt
             assign {v_vld, v_cell, v_low, v_run, v_gdone, v_row, v_sym, v_odd, v_neg, v_lost, v_ovf, v_err, ext_we, ext_re} = 14'd0;
             assign {v_cre, v_cim, v_s, v_r, v_count, v_phase, v_slope, v_rtag, v_stag, v_rdata, v_str, v_dist} = 0;
-            assign {v_epwr, v_cpwr, v_gre, v_gim, ext_waddr, ext_raddr, ext_wdata} = 0;
+            assign {v_epwr, v_cpwr, v_gre, v_gim, v_place, v_pre, v_pim, ext_waddr, ext_raddr, ext_wdata} = 0;
         end
     endgenerate
     wire ts_lock, ts_vld, ts_first, ts_bad, ts_lost;
     wire [7:0] ts_byte;
     wire [31:0] ts_n, ts_nbad, ts_fixed;
     generate
-        if (HAS[2] && HAS[1]) begin : g_ts
+        if (HAS[2] && HAS[1] && T2 == 0) begin : g_ts
             dvbt_decoder #(.LOG2_N(LOG2_N)) u_ts (
                 .clk(clk), .rst(rst | ~run[2]), .qam(dvb[1:0]), .rate(dvb[14:12]), .cell_valid(v_cell), .cell_low(v_low), .cell_re(v_cre),
                 .cell_im(v_cim), .sym_end(v_sym), .sym_odd(v_odd), .locked(ts_lock), .ts_valid(ts_vld), .ts_first(ts_first),
@@ -351,8 +390,8 @@ module broadcast_core #(
     wire signed [47:0] k_re, k_im;
     generate
         if (HAS[6] && HAS[1]) begin : g_corr
-            ref_corr #(.N_ANT(N_ANT), .DELAY(2 * SYM_LEN)) u_corr (
-                .clk(clk), .rst(rst | ~run[2]), .go(go[11]), .done(k_done), .in_valid(b_vld[0]), .z(z_1), .ref_valid(v_vld), .r(v_r),
+            ref_corr #(.N_ANT(N_ANT), .DELAY((T2 != 0) ? T2_DELAY : 2 * SYM_LEN)) u_corr (
+                .clk(clk), .rst(rst | ~run[2]), .delay((T2 != 0) ? set[7'h72] : SYM_2), .go(go[11]), .done(k_done), .in_valid(b_vld[0]), .z(z_1), .ref_valid(v_vld), .r(v_r),
                 .sum_adr(ra[4+:SA]), .sum_re(k_re), .sum_im(k_im)
             );
         end else begin : g_no_corr
@@ -474,6 +513,9 @@ module broadcast_core #(
                 5'h14: page1 <= {f_stag, f_atag};
                 5'h15: page1 <= v_dist[39:8];
                 5'h16: page1 <= {29'd0, v_str, v_neg};
+                5'h18: page1 <= v_place;
+                5'h19: page1 <= v_pre;
+                5'h1A: page1 <= v_pim;
                 default: page1 <= 32'd0;
             endcase
         if (rd_q[2])

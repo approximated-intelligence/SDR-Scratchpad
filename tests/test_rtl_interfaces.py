@@ -55,6 +55,16 @@ LIMITS: dict[str, dict[str, Callable[[Values], bool]]] = {
         "lag shorter than a symbol": lambda p: p["LAG"] < p["SYM_LEN"],
     },
     "dvbt_remod": {"2K or 8K": lambda p: p["LOG2_N"] in (11, 13)},
+    "dvbt2_ref": {
+        "16K or 32K": lambda p: p["LOG2_N"] in (14, 15),
+        "a guard interval of 1/128 to 1/4": lambda p: 2 <= p["MAX_GUARD"] <= 64,
+    },
+    "fft_quad": {
+        "fine table has 2 to 128 words": lambda p: 9 <= p["LOG2_N"] <= 15,
+        "no more than two halvings per pass": lambda p: (
+            max(p["HALV_F"], p["HALV_I"]) <= p["LOG2_N"] + p["LOG2_N"] % 2
+        ),
+    },
     "ddc_serial": {
         "odd number of taps": lambda p: p["N_TAPS"] % 2 == 1,
         "oscillator period fits lo_period": lambda p: 1 <= p["LO_PERIOD"] <= 255,
@@ -104,6 +114,8 @@ def test_works_without_comments(tmp_path: Path, top: str) -> None:
     [
         *((top, {}) for top in TOPS),
         *((top, {"N_ANT": 4}) for top in TOPS if top.startswith("rx_node")),
+        ("rx_node_digital_top", {"T2": 1, "LOG2_N": 14}),
+        ("rx_node_if_fdm_top", {"T2": 1, "LOG2_N": 15}),
     ],
 )
 def test_parameters_are_within_limits(
