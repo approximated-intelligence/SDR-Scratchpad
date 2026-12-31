@@ -100,6 +100,7 @@ class rx(SubBlock, block=rx_chain):
     OUT_Q = mcu.ADC_Q
     LO0 = lo.CLK0
     LO90 = lo.CLK1
+    RX_GAIN = mcu.RX_GAIN
 
 
 @description("transmitter")

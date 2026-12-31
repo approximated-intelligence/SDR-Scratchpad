@@ -1,4 +1,14 @@
-from netlist_lang import Chain, Domain, Junction, Macro, Port, Role, Rule, description
+from netlist_lang import (
+    Bench,
+    Chain,
+    Domain,
+    Junction,
+    Macro,
+    Port,
+    Role,
+    Rule,
+    description,
+)
 from parts.conn_hdr_2x05_1_27_smd import CONN_HDR_2X05_1_27_SMD
 from parts.ic_stm32u375ceu6 import IC_STM32U375CEU6
 from parts.led_green_0805 import LED_GREEN_0805
@@ -42,6 +52,7 @@ SCL = Port("I2C clock to the PLL")
 SDA = Port("I2C data to the PLL")
 BOOT0 = Junction("BOOT0 strap: R8 to GND and TP1")
 GPIO_TR = Port("T/R switch control output")
+RX_GAIN = Port("receive gain: high takes 10 dB away")
 swdio = Junction("SWD data")
 nrst = Junction("MCU reset")
 swclk = Junction("SWD clock")
@@ -78,10 +89,10 @@ class U1(IC_STM32U375CEU6):
     VSS = global_.GND.pinout("VSS", Role.GND)
     EP = global_.GND.pinout("EP_GND", Role.GND)
     PA0 = ADC_I.pinout("PA0_ADC_I", Role.SIGNAL)
-    PA1 = ADC_Q.pinout("PA1_ADC_Q", Role.SIGNAL)
+    PA1 = MIC_ADC.pinout("PA1_MIC_ADC", Role.SIGNAL)
     PA2 = DRAIN_DET.pinout("PA2_DRAIN_DET", Role.SIGNAL, global_.VPA)
     PA3 = MIC2_ADC.pinout("PA3_MIC2_ADC", Role.SIGNAL)
-    PA4 = MIC_ADC.pinout("PA4_MIC_ADC", Role.SIGNAL)
+    PA4 = ADC_Q.pinout("PA4_ADC_Q", Role.SIGNAL)
     PA6 = PWM_AUD.pinout("PA6_PWM_AUD", Role.SIGNAL)
     PB0 = PD_BOOST.pinout("PB0_PD_BOOST", Role.SIGNAL)
     PB1 = PTT.pinout("PB1_PTT", Role.SIGNAL)
@@ -106,7 +117,7 @@ class U1(IC_STM32U375CEU6):
     PB15 = global_.NC
     PH0_OSC_IN = KEY_DET.pinout("PH0_KEY_DET", Role.SIGNAL)
     PH1_OSC_OUT = global_.NC
-    PB2 = global_.NC
+    PB2 = RX_GAIN.pinout("PB2_RX_GAIN", Role.SIGNAL)
     PA13 = swdio.pinout("PA13_SWDIO", Role.SIGNAL)
     PA14 = swclk.pinout("PA14_SWCLK", Role.SIGNAL)
     NRST = nrst.pinout("NRST", Role.SIGNAL)
@@ -195,3 +206,21 @@ mcu_block = Macro(
 place_mcu_block = Rule(applies_to=(mcu_block,), at="CENTER", anchor=U1, rot=45)
 place_u1 = Rule(applies_to=(U1,), rot=45, escape_halo_mm=3.0)
 place_j1 = Rule(applies_to=(J1,), max_mm={U1: 14.0})
+dc_leds = Bench(
+    bench="dc",
+    sources=("Vtxled led_tx 0 DC 3.1", "Vrxled led_rx 0 DC 3.1"),
+    checks={
+        "TX LED current": {
+            "metric": "dc_curr_range",
+            "src": "i(vtxled)",
+            "min": 0.001,
+            "max": 0.01,
+        },
+        "RX LED current": {
+            "metric": "dc_curr_range",
+            "src": "i(vrxled)",
+            "min": 0.001,
+            "max": 0.01,
+        },
+    },
+)

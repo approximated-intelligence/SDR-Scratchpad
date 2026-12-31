@@ -1,8 +1,19 @@
-from netlist_lang import Chain, Domain, Junction, Macro, Port, Role, Rule, description
+from netlist_lang import (
+    Bench,
+    Chain,
+    Domain,
+    Junction,
+    Macro,
+    Port,
+    Role,
+    Rule,
+    description,
+)
 from parts.d_bat54 import D_BAT54
 from parts.ic_sn74ahct1g125dckr import IC_SN74AHCT1G125DCKR
 from parts.passives import (
     CAP_1N_0402_C0G,
+    CAP_1U_0402,
     CAP_10U_0603,
     CAP_10U_0805,
     CAP_100N_0402,
@@ -10,6 +21,7 @@ from parts.passives import (
     IND_2U2_0603,
     IND_10U_1812,
     RES_1K_0402,
+    RES_4R7_0603,
     RES_10K_0402,
     RES_10R_0402,
     RES_100K_0402,
@@ -41,6 +53,9 @@ R2 = RES_10K_0402("VPA - R2 10k - DRAIN_DET")
 R3 = RES_1K_0402("DRAIN_DET - R3 1k - GND")
 R4 = RES_100K_0402("IN - R4 100k - GND")
 TP1 = TP_PAD_D1_5("test point on drv").silkscreen("GATE HI-Z")
+gd_in = Junction("gate-driver supply between the R5 damping resistor and L1")
+R5 = RES_4R7_0603("AUX5 - R5 4.7R damping - gd_in")
+C8 = CAP_1U_0402("1uF at U1 VCC")
 
 
 @description("EPC2037")
@@ -68,8 +83,8 @@ class D1(D_BAT54):
 
 drv_to_gate = Chain("drv - R1 10R - GATE", drv - R1 - GATE)
 aux5_to_gnd = Chain(
-    "AUX5 - L1 2.2uH >=1A <=50mR - gd_vcc - C1 100nF - GND",
-    global_.AUX5 - L1 - gd_vcc - C1 - global_.GND,
+    "AUX5 - R5 4.7R damping - gd_in - L1 2.2uH - gd_vcc - C1 100nF - GND",
+    global_.AUX5 - R5 - gd_in - L1 - gd_vcc - C1 - global_.GND,
 )
 gd_vcc_to_gnd = Chain("gd_vcc - C2 10uF - GND", gd_vcc - C2 - global_.GND)
 vpa_to_drain = Chain("VPA_RF - L2 10uH RF choke - DRAIN", global_.VPA_RF - L2 - DRAIN)
@@ -105,6 +120,8 @@ pa_stage = Macro(
     R4,
     FB1,
     C7,
+    R5,
+    C8,
     domain=Domain.HF,
     emit=(Domain.HF,),
     susceptible=(Domain.SWITCHING, Domain.DIGITAL, Domain.UHF),
@@ -127,9 +144,10 @@ gate_drv_filter = Rule(
     pin=U1.VCC,
     from_rail="AUX5",
     series_prefix="L",
-    decaps=(C1, C2),
+    decaps=(C1, C2, C8),
+    damping=(R5,),
     l_h=2.2e-06,
-    c_f=1.01e-05,
+    c_f=1.11e-05,
     min_atten_db=35.0,
     at_hz=1500000.0,
 )
@@ -145,3 +163,17 @@ pa_vhf_filter = Rule(
     min_atten_db=35.0,
     at_hz=50000000.0,
 )
+dc_drain_det = Bench(
+    bench="dc",
+    sources=("Vpa_nom VPA 0 DC 12.0",),
+    checks={
+        "Drain detector at 12V": {
+            "metric": "dc_node_range",
+            "node": "DRAIN_DET",
+            "min": 1.0,
+            "max": 1.2,
+        }
+    },
+)
+gd_vcc_c8 = Chain("1uF at U1 VCC", gd_vcc - C8 - global_.GND)
+place_gd_decoupling = Rule(applies_to=(C1, C8), max_mm={U1: 2.5})

@@ -1,4 +1,14 @@
-from netlist_lang import Chain, Domain, Junction, Macro, Port, Role, Rule, description
+from netlist_lang import (
+    Bench,
+    Chain,
+    Domain,
+    Junction,
+    Macro,
+    Port,
+    Role,
+    Rule,
+    description,
+)
 from parts.conn_hdr_2x05_1_27_smd import CONN_HDR_2X05_1_27_SMD
 from parts.ic_stm32u375ceu6 import IC_STM32U375CEU6
 from parts.led_green_0805 import LED_GREEN_0805
@@ -16,7 +26,7 @@ from parts.passives import (
 )
 from parts.supplies import global_
 
-__doc__ = "STM32U375 core with SPI2 + IRQ ports for companion digital-mode FPGA."
+__doc__ = "STM32U375 core that loads the digital-mode FPGA over SPI1 and then talks to it on the same lines."
 ENC_A = Port("encoder A")
 ENC_B = Port("encoder B")
 ENC_SW = Port("encoder push switch")
@@ -40,6 +50,7 @@ SCL = Port("I2C clock to the PLL")
 SDA = Port("I2C data to the PLL")
 BOOT0 = Junction("BOOT0 strap: R8 to GND and TP1")
 GPIO_TR = Port("T/R switch control output")
+RX_GAIN = Port("receive gain: high takes 10 dB away")
 swdio = Junction("SWD data")
 nrst = Junction("MCU reset")
 swclk = Junction("SWD clock")
@@ -65,7 +76,9 @@ TP2 = TP_PAD_D1_5("test point on GND").silkscreen("GND")
 SPI_CS_N = Port("SPI2 chip select to companion FPGA")
 SPI_SCK = Port("SPI2 clock to companion FPGA")
 SPI_MOSI = Port("SPI2 MOSI to companion FPGA")
-SPI_MISO = Port("SPI2 MISO from companion FPGA")
+SPI_MISO = Port("SPI1 data from the FPGA")
+FPGA_CRESET_B = Port("FPGA reset, low restarts the configuration")
+FPGA_CDONE = Port("FPGA configuration done")
 FPGA_IRQ = Port("interrupt input from companion FPGA")
 
 
@@ -81,7 +94,7 @@ class U1(IC_STM32U375CEU6):
     VSS = global_.GND.pinout("VSS", Role.GND)
     EP = global_.GND.pinout("EP_GND", Role.GND)
     PA0 = global_.NC
-    PA1 = global_.NC
+    PA1 = RX_GAIN.pinout("PA1_RX_GAIN", Role.SIGNAL)
     PA2 = DRAIN_DET.pinout("PA2_DRAIN_DET", Role.SIGNAL, global_.VPA)
     PA3 = MIC2_ADC.pinout("PA3_MIC2_ADC", Role.SIGNAL)
     PA4 = MIC_ADC.pinout("PA4_MIC_ADC", Role.SIGNAL)
@@ -89,8 +102,8 @@ class U1(IC_STM32U375CEU6):
     PB0 = PD_BOOST.pinout("PB0_PD_BOOST", Role.SIGNAL)
     PB1 = PTT.pinout("PB1_PTT", Role.SIGNAL)
     PB10 = OLED_SCL.pinout("PB10_OLED_SCL", Role.SIGNAL)
-    PB12 = SPI_CS_N.pinout("PB12_SPI2_NSS", Role.SIGNAL)
-    PB13 = SPI_SCK.pinout("PB13_SPI2_SCK", Role.SIGNAL)
+    PB12 = SPI_CS_N.pinout("PB12_FPGA_CS_N", Role.SIGNAL)
+    PB13 = FPGA_CRESET_B.pinout("PB13_FPGA_CRESET_B", Role.SIGNAL)
     PB14 = OLED_SDA.pinout("PB14_OLED_SDA", Role.SIGNAL)
     PA8 = PWM_ENV.pinout("PA8_PWM_ENV", Role.SIGNAL)
     PA9 = UART_TX.pinout("PA9_USART1_TX", Role.SIGNAL)
@@ -98,18 +111,18 @@ class U1(IC_STM32U375CEU6):
     PA11 = USB_DM.pinout("PA11_USB_DM", Role.SIGNAL)
     PA12 = USB_DP.pinout("PA12_USB_DP", Role.SIGNAL)
     PA15 = CW_DAH.pinout("PA15_CW_DAH", Role.SIGNAL)
-    PB3 = global_.NC
-    PB4 = global_.NC
-    PB5 = CW_DIT.pinout("PB5_CW_DIT", Role.SIGNAL)
+    PB3 = SPI_SCK.pinout("PB3_SPI1_SCK", Role.SIGNAL)
+    PB4 = SPI_MISO.pinout("PB4_SPI1_MISO", Role.SIGNAL)
+    PB5 = SPI_MOSI.pinout("PB5_SPI1_MOSI", Role.SIGNAL)
     PB6 = SCL.pinout("PB6_I2C_SCL", Role.SIGNAL)
     PB7 = SDA.pinout("PB7_I2C_SDA", Role.SIGNAL)
     PH3_BOOT0 = BOOT0.pinout("PH3_BOOT0", Role.STRAP_GND, global_.GND)
     PB8 = GPIO_TR.pinout("PB8_GPIO_TR", Role.SIGNAL)
     PB9 = ENC_SW.pinout("PB9_ENC_SW", Role.SIGNAL)
-    PB15 = SPI_MOSI.pinout("PB15_SPI2_MOSI", Role.SIGNAL)
+    PB15 = CW_DIT.pinout("PB15_CW_DIT", Role.SIGNAL)
     PH0_OSC_IN = KEY_DET.pinout("PH0_KEY_DET", Role.SIGNAL)
     PH1_OSC_OUT = FPGA_IRQ.pinout("PH1_FPGA_IRQ", Role.SIGNAL)
-    PB2 = SPI_MISO.pinout("PB2_FPGA_MISO", Role.SIGNAL)
+    PB2 = FPGA_CDONE.pinout("PB2_FPGA_CDONE", Role.SIGNAL)
     PA13 = swdio.pinout("PA13_SWDIO", Role.SIGNAL)
     PA14 = swclk.pinout("PA14_SWCLK", Role.SIGNAL)
     NRST = nrst.pinout("NRST", Role.SIGNAL)
@@ -198,3 +211,21 @@ mcu_block = Macro(
 place_mcu_block = Rule(applies_to=(mcu_block,), at="CENTER", anchor=U1, rot=45)
 place_u1 = Rule(applies_to=(U1,), rot=45, escape_halo_mm=3.0)
 place_j1 = Rule(applies_to=(J1,), max_mm={U1: 14.0})
+dc_leds = Bench(
+    bench="dc",
+    sources=("Vtxled led_tx 0 DC 3.1", "Vrxled led_rx 0 DC 3.1"),
+    checks={
+        "TX LED current": {
+            "metric": "dc_curr_range",
+            "src": "i(vtxled)",
+            "min": 0.001,
+            "max": 0.01,
+        },
+        "RX LED current": {
+            "metric": "dc_curr_range",
+            "src": "i(vrxled)",
+            "min": 0.001,
+            "max": 0.01,
+        },
+    },
+)

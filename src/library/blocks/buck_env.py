@@ -1,4 +1,4 @@
-from netlist_lang import Chain, Domain, Junction, Macro, Port, Role, description
+from netlist_lang import Bench, Chain, Domain, Junction, Macro, Port, Role, description
 from parts.ic_74lvc1g04 import IC_74LVC1G04
 from parts.ic_tps62160dsgr import IC_TPS62160DSGR
 from parts.passives import (
@@ -93,4 +93,23 @@ buck_env = Macro(
     domain=Domain.SWITCHING,
     emit=(Domain.SWITCHING,),
     cluster="Power_USB",
+)
+env_vpa = Bench(
+    bench="env",
+    sources=("Vsw sw 0 AC 1", "Rpa VPA 0 20.6"),
+    checks={
+        "VPA envelope droop": {
+            "metric": "ac_gain_min",
+            "node": "VPA",
+            "f_hz": 2700.0,
+            "offset_db": 0.0,
+            "min": -1.0,
+        },
+        "VPA envelope phase lag": {
+            "metric": "ac_phase_max",
+            "node": "VPA",
+            "f_hz": 2700.0,
+            "max": 25.0,
+        },
+    },
 )

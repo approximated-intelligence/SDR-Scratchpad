@@ -1,4 +1,4 @@
-from netlist_lang import Chain, Domain, Junction, Macro, Role, description
+from netlist_lang import Bench, Chain, Domain, Junction, Macro, Role, description
 from parts.ic_tps62160dsgr import IC_TPS62160DSGR
 from parts.passives import (
     CAP_10U_0805,
@@ -61,4 +61,16 @@ buck_3v1 = Macro(
     domain=Domain.SWITCHING,
     emit=(Domain.SWITCHING,),
     cluster="Power_USB",
+)
+dc_fb = Bench(
+    bench="dc",
+    sources=(),
+    checks={
+        "3.1V buck FB": {
+            "metric": "dc_node_range",
+            "node": "fb",
+            "min": 0.776,
+            "max": 0.824,
+        }
+    },
 )

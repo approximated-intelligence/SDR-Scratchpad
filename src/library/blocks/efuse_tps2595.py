@@ -1,4 +1,4 @@
-from netlist_lang import Chain, Junction, Port, Role, description
+from netlist_lang import Bench, Chain, Junction, Port, Role, description
 from parts.ic_tps259541dsgr import IC_TPS259541DSGR
 from parts.passives import (
     CAP_10N_0402,
@@ -47,3 +47,15 @@ u1_out_decoupling = Chain("100nF decoupling at U1 OUT", U1.OUT - C2 - U1.GND)
 u1_out_bulk = Chain("10uF bulk at U1 OUT", U1.OUT - C3 - U1.GND)
 vbus_prot_probe = Chain("test point on VBUS_PROT", global_.VBUS_PROT - TP1.P1)
 u1_flt_probe = Chain("test point on U1.FLT", U1.FLT.pinout("FLT", Role.SIGNAL) - TP2.P1)
+dc_uvlo = Bench(
+    bench="dc",
+    sources=("Vbus_uv VIN 0 DC 4.35",),
+    checks={
+        "eFuse UVLO at 4.35V": {
+            "metric": "dc_node_range",
+            "node": "uvlo",
+            "min": 1.15,
+            "max": 1.25,
+        }
+    },
+)

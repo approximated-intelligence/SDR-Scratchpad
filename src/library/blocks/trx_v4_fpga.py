@@ -101,6 +101,7 @@ class lo(SubBlock, block=ms5351_tcxo):
 class rx(SubBlock, block=rx_chain):
     LO0 = lo.CLK0
     LO90 = lo.CLK1
+    RX_GAIN = mcu.RX_GAIN
 
 
 @description("transmitter")
@@ -135,6 +136,8 @@ class fpga(SubBlock, block=fpga_digimode):
     SPI_MOSI = mcu.SPI_MOSI
     SPI_MISO = mcu.SPI_MISO
     IRQ = mcu.FPGA_IRQ
+    CRESET_B = mcu.FPGA_CRESET_B
+    CDONE = mcu.FPGA_CDONE
 
 
 mcu_core = Macro(

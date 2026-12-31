@@ -22,15 +22,17 @@ SPI_SCK = Port("SPI clock")
 SPI_MOSI = Port("SPI MOSI")
 SPI_MISO = Port("SPI MISO")
 IRQ = Port("FPGA interrupt")
-clk_24m = Junction("24.576 MHz clock, 512 times the sample rate")
+CRESET_B = Port("FPGA reset, low restarts the configuration")
+CDONE = Port("FPGA configuration done")
+clk_24m = Junction("24.576 MHz clock, 256 times the sample rate")
 vcore = Junction("1.2 V FPGA core rail")
-creset_b = Junction("CRESET_B pull-up")
 i2s_scki = Junction("I2S SCKI")
 i2s_bck = Junction("I2S BCK")
 i2s_lrck = Junction("I2S LRCK")
 i2s_dout = Junction("I2S DOUT")
 C1 = CAP_100N_0402("RAIL decoupling")
 R1 = RES_10K_0402("CRESET_B pull-up")
+R2 = RES_10K_0402("CDONE pull-up")
 
 
 @description("1.2 V core LDO")
@@ -51,8 +53,8 @@ class U1(IC_ICE40UP5K_SG48):
     IOB_34a_SPI_SCK = SPI_SCK.pinout("SPI_SCK", Role.SIGNAL)
     IOB_33b_SPI_SI = SPI_MOSI.pinout("SPI_MOSI", Role.SIGNAL)
     IOB_32a_SPI_SO = SPI_MISO.pinout("SPI_MISO", Role.SIGNAL)
-    CRESET = creset_b.pinout("CRESET_B", Role.SIGNAL)
-    CDONE = global_.NC
+    CRESET = CRESET_B.pinout("CRESET_B", Role.SIGNAL)
+    CDONE = CDONE.pinout("CDONE", Role.SIGNAL)
     IOT_37a = IRQ.pinout("IRQ", Role.SIGNAL)
     IOT_36b = clk_24m.pinout("CLK", Role.SIGNAL)
     IOT_39a = i2s_scki.pinout("I2S_SCKI", Role.SIGNAL)
@@ -97,7 +99,8 @@ class xo(SubBlock, block=xo_24m576):
 
 place_xo = Rule(applies_to=(xo.xo_grp,), max_mm={U1: 10.0})
 dec1 = Chain("RAIL decoupling", global_.RAIL - C1 - global_.GND)
-pu_rst = Chain("CRESET_B pull-up", global_.RAIL - R1 - creset_b)
+pu_rst = Chain("CRESET_B pull-up", global_.RAIL - R1 - CRESET_B)
+pu_done = Chain("CDONE pull-up", global_.RAIL - R2 - CDONE)
 
 
 @description("stereo 24-bit I2S I/Q ADC")
@@ -116,6 +119,7 @@ fpga_grp = Macro(
     U1,
     C1,
     R1,
+    R2,
     core_ldo.U1,
     core_ldo.C1,
     core_ldo.C2,

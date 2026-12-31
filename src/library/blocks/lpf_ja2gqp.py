@@ -1,4 +1,4 @@
-from netlist_lang import Chain, Domain, Junction, Macro, Port, Rule, description
+from netlist_lang import Bench, Chain, Domain, Junction, Macro, Port, Rule, description
 from parts.conn_ufl import CONN_UFL
 from parts.d_pesd24vf1bl import D_PESD24VF1BL
 from parts.passives import (
@@ -19,7 +19,7 @@ from parts.supplies import global_
 
 __doc__ = "JA2GQP 5-element LPF, antenna DC block, ESD diode, U.FL, test points."
 IN = Port("PA output from the T/R switch")
-ant = Junction("antenna node: DC block C7, ESD diode D1, U.FL J1, test point TP3")
+antenna = Junction("antenna node: DC block C7, ESD diode D1, U.FL J1, test point TP3")
 n1 = Junction("ladder node after L1 (C4 shunt, C3 and C5 bridge)")
 n2 = Junction("ladder node after L2 (C6 shunt)")
 C1 = CAP_4P7_0805_C0G("IN - C1 4.7pF C0G - GND").silkscreen("4.7p")
@@ -32,30 +32,30 @@ C4 = CAP_820P_0805_C0G("IN - L1 100nH - n1 - C4 820pF C0G - GND").silkscreen("82
 L2 = IND_330N_1812(
     "IN - C3 300pF C0G - n1 - L2 330nH - n2 - C6 220pF C0G - GND"
 ).silkscreen("330n")
-C5 = CAP_36P_0603_C0G("n1 - C5 36pF C0G - n2 - C7 10nF C0G - ant - TP3.1").silkscreen(
-    "36p"
-)
+C5 = CAP_36P_0603_C0G(
+    "n1 - C5 36pF C0G - n2 - C7 10nF C0G - antenna - TP3.1"
+).silkscreen("36p")
 C6 = CAP_220P_0805_C0G(
     "IN - C3 300pF C0G - n1 - L2 330nH - n2 - C6 220pF C0G - GND"
 ).silkscreen("220p")
-C7 = CAP_10N_1206_C0G("n1 - C5 36pF C0G - n2 - C7 10nF C0G - ant - TP3.1")
+C7 = CAP_10N_1206_C0G("n1 - C5 36pF C0G - n2 - C7 10nF C0G - antenna - TP3.1")
 TP1 = TP_INLINE_0_9X1_1("test point on IN").silkscreen("!RF 8Ω")
 TP2 = TP_PAD_D1_5("test point on GND").silkscreen("RF GND")
-TP3 = TP_INLINE_0_9X1_1("n1 - C5 36pF C0G - n2 - C7 10nF C0G - ant - TP3.1").silkscreen(
-    "!RF 50Ω"
-)
+TP3 = TP_INLINE_0_9X1_1(
+    "n1 - C5 36pF C0G - n2 - C7 10nF C0G - antenna - TP3.1"
+).silkscreen("!RF 50Ω")
 
 
 @description("PESD24VF1BL 24V 0.3pF")
 class D1(D_PESD24VF1BL):
     A2 = global_.GND
-    A1 = ant
+    A1 = antenna
 
 
 @description("U.FL-R-SMT-1")
 class J1(CONN_UFL):
     Ext = global_.GND
-    In = ant
+    In = antenna
 
 
 in_to_gnd = Chain("IN - C1 4.7pF C0G - GND", IN - C1 - global_.GND)
@@ -68,13 +68,13 @@ in_to_gnd_4 = Chain(
     IN - C3 - n1 - L2 - n2 - C6 - global_.GND,
 )
 n1_to_tp3_1 = Chain(
-    "n1 - C5 36pF C0G - n2 - C7 10nF C0G - ant - TP3.1",
-    n1 - C5 - n2 - C7 - ant - TP3.P1,
+    "n1 - C5 36pF C0G - n2 - C7 10nF C0G - antenna - TP3.1",
+    n1 - C5 - n2 - C7 - antenna - TP3.P1,
 )
 in_probe = Chain("test point on IN", IN - TP1.P1)
 gnd_probe = Chain("test point on GND", global_.GND - TP2.P1)
 R1 = RES_1M_0402("antenna static bleeder")
-ant_bleeder = Chain("antenna static bleeder", ant - R1 - global_.GND)
+ant_bleeder = Chain("antenna static bleeder", antenna - R1 - global_.GND)
 lpf = Macro(
     C1,
     C2,
@@ -98,3 +98,23 @@ place_j1 = Rule(applies_to=(J1,), at="E", rot=180, search_mm=0.0, edge_inset_mm=
 place_tp1 = Rule(applies_to=(TP1,), west_of=TP3, max_mm={C1: 7.0})
 place_tp3 = Rule(applies_to=(TP3,), west_of=J1, max_mm={J1: 7.0})
 pack_tx_lpf = Rule(applies_to=(C1, C2, C3, C4, L2, C5, C6), max_mm={L1: 11.0})
+ac_lpf = Bench(
+    bench="ac",
+    sources=("Vtx _tx 0 AC 2", "Rtx _tx IN 7.83", "Rant antenna 0 50"),
+    checks={
+        "TX LPF 20m loss": {
+            "metric": "ac_gain_min",
+            "node": "antenna",
+            "f_hz": 14175000.0,
+            "offset_db": -8.052,
+            "min": -1.5,
+        },
+        "TX LPF 3f0 rejection": {
+            "metric": "ac_diff_min",
+            "node": "antenna",
+            "f1_hz": 14175000.0,
+            "f2_hz": 42525000.0,
+            "min": 45.0,
+        },
+    },
+)

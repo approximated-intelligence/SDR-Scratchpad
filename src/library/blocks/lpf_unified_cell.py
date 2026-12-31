@@ -1,4 +1,4 @@
-from netlist_lang import Chain, Domain, Junction, Macro, Port, Rule, description
+from netlist_lang import Bench, Chain, Domain, Junction, Macro, Port, Rule, description
 from parts.conn_ufl import CONN_UFL
 from parts.d_smaj15a import D_SMAJ15A
 from parts.passives import (
@@ -24,10 +24,10 @@ cell1 = Junction("node after cell 1 (C1 bridged by jumper L3)")
 cell2 = Junction("node after cell 2 (L1 parallel C3)")
 cell3 = Junction("node after cell 3 (C4 bridged by jumper L4)")
 cell4 = Junction("node after cell 4 (L2 parallel C5)")
-out = Junction(
+lpf_out = Junction(
     "filter output after cell 5 (C6 bridged by jumper L5), before the DC block"
 )
-ant = Junction("antenna node: DC block C7, TVS D1, U.FL J1, test point TP3")
+antenna = Junction("antenna node: DC block C7, TVS D1, U.FL J1, test point TP3")
 C1 = CAP_27P_0603_C0G("cell 1 capacitor").silkscreen("27p")
 C2 = CAP_TRIM_5_30P_TZC3("input trimmer to ground").silkscreen("TRIM")
 L1 = IND_68N_1812("cell 2 inductor").silkscreen("68n")
@@ -48,13 +48,13 @@ TP3 = TP_INLINE_0_9X1_1("test point on the antenna node").silkscreen("!RF 50Ω")
 @description("antenna TVS")
 class D1(D_SMAJ15A):
     A = global_.GND
-    K = ant
+    K = antenna
 
 
 @description("antenna connector")
 class J1(CONN_UFL):
     Ext = global_.GND
-    In = ant
+    In = antenna
 
 
 input_trimmer = Chain("input trimmer to ground", IN - C2 - global_.GND)
@@ -66,14 +66,14 @@ cell3_cap = Chain("cell 3 capacitor", cell2 - C4 - cell3)
 cell3_jumper = Chain("cell 3 jumper", cell2 - L4 - cell3)
 cell4_inductor = Chain("cell 4 inductor", cell3 - L2 - cell4)
 cell4_cap = Chain("cell 4 capacitor", cell3 - C5 - cell4)
-cell5_cap = Chain("cell 5 capacitor", cell4 - C6 - out)
-cell5_jumper = Chain("cell 5 jumper", cell4 - L5 - out)
-dc_block = Chain("antenna DC block", out - C7 - ant)
+cell5_cap = Chain("cell 5 capacitor", cell4 - C6 - lpf_out)
+cell5_jumper = Chain("cell 5 jumper", cell4 - L5 - lpf_out)
+dc_block = Chain("antenna DC block", lpf_out - C7 - antenna)
 pa_probe = Chain("test point on the PA output", IN - TP1.P1)
 gnd_probe = Chain("RF ground test point", global_.GND - TP2.P1)
-ant_probe = Chain("test point on the antenna node", ant - TP3.P1)
+ant_probe = Chain("test point on the antenna node", antenna - TP3.P1)
 R1 = RES_1M_0402("antenna static bleeder")
-ant_bleeder = Chain("antenna static bleeder", ant - R1 - global_.GND)
+ant_bleeder = Chain("antenna static bleeder", antenna - R1 - global_.GND)
 lpf = Macro(
     L3,
     C1,
@@ -100,3 +100,23 @@ place_j1 = Rule(applies_to=(J1,), at="E", rot=180, search_mm=0.0, edge_inset_mm=
 place_tp1 = Rule(applies_to=(TP1,), west_of=TP3, max_mm={C1: 7.0})
 place_tp3 = Rule(applies_to=(TP3,), west_of=J1, max_mm={J1: 7.0})
 pack_tx_lpf = Rule(applies_to=(C1, C2, C3, C4, L2, C5, C6), max_mm={L1: 11.0})
+ac_lpf = Bench(
+    bench="ac",
+    sources=("Vtx _tx 0 AC 2", "Rtx _tx IN 7.83", "Rant antenna 0 50"),
+    checks={
+        "TX LPF 20m loss": {
+            "metric": "ac_gain_min",
+            "node": "antenna",
+            "f_hz": 14175000.0,
+            "offset_db": -8.052,
+            "min": -1.5,
+        },
+        "TX LPF 3f0 rejection": {
+            "metric": "ac_diff_min",
+            "node": "antenna",
+            "f1_hz": 14175000.0,
+            "f2_hz": 42525000.0,
+            "min": 45.0,
+        },
+    },
+)

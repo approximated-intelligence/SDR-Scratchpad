@@ -84,7 +84,7 @@ If you are reviewing the design: read §2, §6, §20–§21.
 **Out of scope.**
 - Battery operation.
 - USB PD (Power Delivery) negotiation.
-- On-device waterfall display (deferred; the SPI/I2C bandwidth is there but the display module is not part of this revision).
+- On-device waterfall display (the waterfall goes to the host, see §5.8; the SPI/I2C bandwidth is there but the display module is not part of this revision).
 - SWR coupler (Standing Wave Ratio measurement — deferred; no pads on this board).
 - Forward power tap, PA temperature sensor, VBUS/3.1 V ADC sense — all rejected as unnecessary.
 - Metal shield cans — at HF wavelengths (10–40 m), a shield can is physically useless; the L2 ground plane is the shield.
@@ -457,7 +457,7 @@ The **Tayloe detector** (also called a quadrature sampling detector, QSD) is the
 
 **Sampling capacitors:** `C_TAY_I1`, `C_TAY_I2`, `C_TAY_Q1`, `C_TAY_Q2`. 2.2 nF (20 m) or 4.4 nF (2× 2.2 nF, 40 m), C0G ±1%, same reel for all four. These values set the input impedance: R_in = 1/(4 f_LO C). At 14 MHz with 2.2 nF, R_in = 8.12 Ω; at 7.10 MHz with 4.4 nF, R_in = 8.00 Ω. Both are within tolerance of the 7.83 Ω target.
 
-**Contrast with QCX/uSDX (470 nF) and SoftRock RX (47–100 nF):** QRP Labs QCX and uSDX/uSDR use `470 nF` integrating capacitors (`~1.7 kHz` baseband cutoff) for narrowband CW/audio without a waterfall; SoftRock RX uses `47–100 nF` (`~15–30 kHz` cutoff) behind a `50 Ω` broadband transformer. Here, `C_tay` (`2.2 nF` on 20m, `4.4 nF` on 40m) is sized for transformerless `~8 Ω` RF matching (`R_in = 1 / (4 f_0 C_tay)`), placing the Tayloe pole at `~1.39 MHz` so the `24 kHz` waterfall stays flat while the active `OPA2320` cascade (`§5.7`) handles anti-aliasing.
+**Contrast with QCX/uSDX (470 nF) and SoftRock RX (47–100 nF):** QRP Labs QCX and uSDX/uSDR use `470 nF` integrating capacitors (`~1.7 kHz` baseband cutoff) for narrowband CW/audio without a waterfall; SoftRock RX uses `47–100 nF` (`~15–30 kHz` cutoff) behind a `50 Ω` broadband transformer. Here, `C_tay` (`2.2 nF` on 20m, `4.4 nF` on 40m) is sized for transformerless `~8 Ω` RF matching (`R_in = 1 / (4 f_0 C_tay)`), placing the Tayloe pole at `~1.39 MHz` so the `±40 kHz` waterfall stays flat while the active `OPA2320` cascade (`§5.7`) handles anti-aliasing.
 
 **kT/C noise:** the thermal noise of the sampling capacitors is 1.37 µV RMS, which is 0.0018 LSB (least significant bit) of a 12-bit converter at 3.1 V. This is negligible.
 
@@ -469,15 +469,17 @@ The **Tayloe detector** (also called a quadrature sampling detector, QSD) is the
 
 **The topology (`Opt. single (any)` — Passive-Guaranteed 3-Pole Cascade + OPA2320 Bonus Margin):**
 1. **Pole 1 (Diff-Amp):** `r_in = 301 Ω` (1%), `r_fb = 50 kΩ` (1%), `c_fb = 180 pF` (C0G ±1%), `43.0 dB` gain, `17.68 kHz` passive pole.
-2. **Poles 2 & 3 (Sallen-Key):** `ra = 11.3 kΩ` (1%), `ca = 1.8 nF` (C0G ±2%), `cb = 680 pF` (C0G ±1%), `f0 = 12.73 kHz`, `Q = 0.814`.
+2. **Poles 2 & 3 (Sallen-Key):** `ra = 11.3 kΩ` (1%), `ca = 1.8 nF` (C0G ±2%), `cb = 680 pF` (C0G ±1%), `f0 = 12.73 kHz`, `Q = 0.814`, with a unity-gain buffer (`U_AA_OPAMP2`).
 3. **OPA2320 Pole (Bonus Margin Only):** `GBW = 10 MHz` adds a `~70.1 kHz` pole (`~9.1 dB` bonus attenuation at `188 kHz`).
 4. **ADC Charge-Kick Bucket:** `R_kick = 100 Ω`, `C_kick = 1.0 nF` (`τ = 100.6 ns`, `1.46e-10 LSB` residual).
 
 **Simulated performance (`Unified.py`):** `12.98 kHz` nominal `-3 dB` corner (`12.46 kHz` WC), **`-67.12 dB`** passive-only WC alias rejection (`-69.68 dB` nominal w/ `10 MHz` OPA2320 GBW).
 
+**Receive gain switch:** `RX_GAIN` high takes 10 dB away, low is full gain (PB2, on `trx_v4_fpga` PA1; `R_GAIN_PD1` keeps it low while the MCU starts). `U_GAIN1` (I) and `U_GAIN2` (Q) put `23.2 kΩ` across `r_fb` and across the resistor from the + input to VREF, and `390 pF` across `c_fb`. The corner of the filter stays, so the waterfall needs the same correction with both gains. I and Q are calibrated for each gain. Full gain is for quiet places, 10 dB less for places with much noise.
+
 ### 5.8 Decimation
 
-The ADC samples at 192 kHz, but the DSP runs at 8 kHz. **Decimation** is the process of reducing the sample rate while filtering out the noise that would otherwise alias.
+ADC1 (PA0, I) and ADC2 (PA4, Q) sample together at 192 kHz, but the DSP runs at 8 kHz. **Decimation** is the process of reducing the sample rate while filtering out the noise that would otherwise alias.
 
 | Stage | Filter | Rate in → out | Ratio |
 | :--- | :--- | :--- | :--- |
@@ -487,7 +489,11 @@ The ADC samples at 192 kHz, but the DSP runs at 8 kHz. **Decimation** is the pro
 | 3b | Polyphase FIR | 24 → 8 kHz | 3 |
 | 3c | Polyphase FIR | 48 → 48 kHz | 1 (bypass) |
 
-Software selects which output rate to deliver. Waterfall uses 24 or 48 kHz; audio uses 8 kHz.
+Software selects which output rate to deliver. Audio uses 8 kHz.
+
+The waterfall takes the samples at 96 kHz, after a half-band filter 192 → 96 kHz: 1024 points give 94 Hz per bin and a view of ±40 kHz. The software divides each bin by the calculated response of the anti-alias filter: 11 dB at 20 kHz, 21 dB at 30 kHz, 28 dB at 40 kHz. The noise of the ADC rises by the same amount, so weak signals disappear towards the edges. At 192 kHz sampling, signals near ±152 kHz show at ∓40 kHz, about 34 dB down after the correction. The tolerances of the filter leave an I/Q image of about -40 dB from 20 to 40 kHz, so the correction has to be calibrated for I and Q.
+
+On `trx_v4_fpga` the PCM1808 samples at 96 kHz, behind the same filter and with the same correction. The FPGA keeps 1024 samples from before its tuner at 7000 to 7FFC (re:im). Writing 8000 takes new ones, reading 8000 says how many are there. The STM32 reads them over SPI and makes the spectrum. The tuner still puts out 9600 samples per second, but needs 111 taps for 96 kHz.
 
 ### 5.9 Audio output
 
@@ -692,7 +698,7 @@ This section explains every major component choice, including the alternatives t
 | Input noise | 5.5 nV/√Hz |
 | Supply | 1.7–5.5 V (works on 3.1 V) |
 | Package | SOIC-8 |
-| Configuration | Differential Sallen-Key per channel with VREF bias |
+| Configuration | `U_AA_OPAMP1`: difference amp per channel with VREF bias. `U_AA_OPAMP2`: Sallen-Key buffer per channel |
 
 **Why this part:** the OPA2320 has **5.5 nV/√Hz** input noise, **rail-to-rail I/O**, and operates from **1.7–5.5 V**. It is the lowest-noise op-amp in this supply class and package. The differential input configuration rejects common-mode noise from the Tayloe mixer.
 
@@ -974,6 +980,8 @@ The TX total of ~368 mA is **under the USB-C default of 500 mA by construction**
 | `U_EFUSE1` | TPS259535DSGT | `WSON-8` | `C2155672` | All (`ja2gqp_pure` + `unified_cell`) |
 | `U_TR_INV1` | 74LVC1G04 | `SC-70-5` | `C56153388` | All (`ja2gqp_pure` + `unified_cell`) |
 | `U_AA_OPAMP1` | OPA2320AIDR | `SOIC-8` | `C2863402` | All (`ja2gqp_pure` + `unified_cell`) |
+| `U_AA_OPAMP2` | OPA2320AIDR | `SOIC-8` | `C2863402` | All (`ja2gqp_pure` + `unified_cell`) |
+| `U_GAIN1`, `U_GAIN2` | 74LVC2G66DP | `TSSOP-8` | `C282354` | All (`ja2gqp_pure` + `unified_cell`) |
 | `U_GATE_DRV1` | SN74AHCT1G125DCKR | `SC-70-5` | `C350557` | All (`ja2gqp_pure` + `unified_cell`) |
 | `U_USB_MUX1` | TS3USB221 | `DFN-10` | `C128396` | All (`ja2gqp_pure` + `unified_cell`) |
 | `X_PLL1` | 25MHz crystal | `SMD 3.2x2.5` | `C9006` | All (`ja2gqp_pure` + `unified_cell`) |
@@ -1043,9 +1051,14 @@ The TX total of ~368 mA is **under the USB-C default of 500 mA by construction**
 | `R_AA_Q4` | 50k 1% (diff r_fb) | `0402` | `C166559` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_AA_Q5` | 11.3k 1% (Sallen-Key ra2) | `0402` | `C189473` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_AA_Q6` | 100R 1% (ADC R_kick) | `0402` | `C25076` | All (`ja2gqp_pure` + `unified_cell`) |
-| `R_VREF1` | 100k | `0402` | `C25741` | All (`ja2gqp_pure` + `unified_cell`) |
-| `R_VREF2` | 100k | `0402` | `C25741` | All (`ja2gqp_pure` + `unified_cell`) |
+| `R_GAIN_I1`, `R_GAIN_I2`, `R_GAIN_Q1`, `R_GAIN_Q2` | 23.2k 1% (10 dB less gain) | `0402` | `C416499` | All (`ja2gqp_pure` + `unified_cell`) |
+| `R_GAIN_PD1` | 100k (RX_GAIN pull-down) | `0402` | `C191123` | All (`ja2gqp_pure` + `unified_cell`) |
+| `R_VREF1` | 10k (I) | `0402` | `C172046` | All (`ja2gqp_pure` + `unified_cell`) |
+| `R_VREF2` | 10k (I) | `0402` | `C172046` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_VREF1` | 10uF | `0603` | `C19702` | All (`ja2gqp_pure` + `unified_cell`) |
+| `R_VREF3`, `R_VREF4` | 10k (Q) | `0402` | `C172046` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_VREF2` | 10uF (Q) | `0603` | `C19702` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_VREF3`, `C_VREF4` | 100nF (I and Q) | `0402` | `C1525` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_BIAS_I1` | 1M | `0402` | `C26083` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_BIAS_Q1` | 1M | `0402` | `C26083` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_CC1` | 5.1k | `0402` | `C25905` | All (`ja2gqp_pure` + `unified_cell`) |
@@ -1115,6 +1128,7 @@ The TX total of ~368 mA is **under the USB-C default of 500 mA by construction**
 | `C_AA_Q2` | 680pF C0G 1% (Sallen-Key cb) | `0402` | `C307451` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_AA_Q3` | 180pF C0G 1% (diff c_fb) | `0402` | `C106999` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_AA_Q4` | 1nF C0G 5% (ADC C_kick) | `0402` | `C883557` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_GAIN_I1`, `C_GAIN_Q1` | 390pF C0G 1% (10 dB less gain) | `0402` | `C541474` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_MIC_CPL1` | 1uF | `0402` | `C52923` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_PA_BULK1` | 10uF | `0805` | `C15850` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_PA_HF1` | 100nF | `0402` | `C1525` | All (`ja2gqp_pure` + `unified_cell`) |
@@ -1127,11 +1141,16 @@ The TX total of ~368 mA is **under the USB-C default of 500 mA by construction**
 | `C_BLE1` | 100nF (U_BLE1 VCC) | `0402` | `C1525` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_BLEB1` | 10uF (U_BLE1 bulk) | `0603` | `C19702` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_TAY1` | 100nF (U_TAYLOE1 VCC) | `0402` | `C1525` | All (`ja2gqp_pure` + `unified_cell`) |
+| `R_TAY1` | 100R (supply filter of U_TAYLOE1) | `0402` | `C144807` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_TAY2` | 1uF | `0402` | `C152819` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_TAY3` | 100pF C0G | `0402` | `C7393839` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_TAYB1` | 1uF (U_TAYLOE1 bulk) | `0603` | `C15849` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_AUD1` | 100nF (U_AUD_AMP1 V+) | `0402` | `C1525` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_AUDB1` | 1uF (U_AUD_AMP1 bulk) | `0603` | `C15849` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_OPA1` | 100nF (U_AA_OPAMP1 VDD) | `0402` | `C1525` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_OPAB1` | 1uF (U_AA_OPAMP1 bulk) | `0603` | `C15849` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_OPA2` | 100nF (U_AA_OPAMP2 VDD) | `0402` | `C1525` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_GAIN_VCC1`, `C_GAIN_VCC2` | 100nF (U_GAIN1, U_GAIN2) | `0402` | `C1525` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_CMP1` | 100nF (U_OCP_CMP1 V+) | `0402` | `C1525` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_MEM1` | 100nF (U_MIC1 VDD) | `0402` | `C1525` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_GD1` | 100nF (U_GATE_DRV1 VCC (5V)) | `0402` | `C1525` | All (`ja2gqp_pure` + `unified_cell`) |
@@ -1782,7 +1801,7 @@ Because `J_TRRS1` (Headset/Audio) and `J_KEY1` (CW Key) both use identical `CUI 
 
 ### 22.1 Application scope
 
-Antenna selection. Host UI. Host FEC/protocol. 80/160 m. On-device waterfall/UI (deferred). Battery/portable. USB PD. Runtime current-tier adaptation.
+Antenna selection. Host UI. Host FEC/protocol. 80/160 m. On-device display (deferred). Battery/portable. USB PD. Runtime current-tier adaptation.
 
 ### 22.2 Mode scope
 

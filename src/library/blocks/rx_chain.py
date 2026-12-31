@@ -7,6 +7,7 @@ LO0 = Port("LO 0 degrees from the PLL")
 LO90 = Port("LO 90 degrees from the PLL")
 OUT_I = Port("filtered I baseband, to the MCU ADC")
 OUT_Q = Port("filtered Q baseband, to the MCU ADC")
+RX_GAIN = Port("receive gain: high takes 10 dB away")
 
 
 @description("impedance transformer")
@@ -21,6 +22,7 @@ class mixer(SubBlock, block=iq_mixer):
     LO90 = LO90
     OUT_I = OUT_I
     OUT_Q = OUT_Q
+    RX_GAIN = RX_GAIN
 
 
 rx_chain = Macro(

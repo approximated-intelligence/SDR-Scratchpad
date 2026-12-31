@@ -4,7 +4,7 @@ from parts.d_aoz8804adi import D_AOZ8804ADI
 from parts.d_smaj15a import D_SMAJ15A
 from parts.d_usblc6_2sc6 import D_USBLC6_2SC6
 from parts.ic_ch224q import IC_CH224Q
-from parts.passives import CAP_1U_0603, FB_100R_100M_0603, RES_100K_0402
+from parts.passives import CAP_1U_0603, CMC_700R_4A, FB_100R_100M_0603, RES_100K_0402
 from parts.q_2n7002 import Q_2N7002
 from parts.supplies import global_
 
@@ -12,23 +12,31 @@ __doc__ = "USB-C receptacle, VBUS TVS + ferrite, CC pull-downs with ESD, D+/D- E
 VBUS_F = Port("VBUS after the ferrite, to the eFuse")
 DP = Port("USB D+ from the connector")
 DM = Port("USB D- from the connector")
-vbus = Junction(
-    "VBUS at the connector, before the ferrite: cable VBUS pins, TVS D1, ESD D2"
-)
+vbus_usb = Junction("VBUS at the USB-C receptacle")
+gnd_usb = Junction("GND and shell at the USB-C receptacle")
+vbus = Junction("VBUS after the choke, before the ferrite: TVS D1, ESD D2")
 FB1 = FB_100R_100M_0603("vbus - FB1 50-100R @100MHz - VBUS_F")
 
 
 @description("USB-C 16-pin")
 class J1(CONN_USBC_16P_HRO):
-    GND = global_.GND
-    SHIELD = global_.GND
-    VBUS = vbus
+    GND = gnd_usb
+    SHIELD = gnd_usb
+    VBUS = vbus_usb
     DP1 = DP
     DP2 = DP
     DN1 = DM
     DN2 = DM
     SBU1 = global_.NC
     SBU2 = global_.NC
+
+
+@description("SRF7035A-701Y common-mode choke")
+class CMC1(CMC_700R_4A):
+    P1 = vbus_usb
+    P4 = vbus
+    P2 = gnd_usb
+    P3 = global_.GND
 
 
 @description("SMAJ15A")
@@ -97,6 +105,7 @@ usb_parts = Macro(
     D1,
     D2,
     D3,
+    CMC1,
     FB1,
     U2,
     C1,

@@ -1,5 +1,6 @@
 from blocks import hp_out_leg
 from netlist_lang import (
+    Bench,
     Chain,
     Domain,
     Junction,
@@ -112,4 +113,17 @@ audio_amp = Macro(
     domain=Domain.AUDIO,
     susceptible=(Domain.SWITCHING, Domain.HF, Domain.UHF),
     cluster="Audio_UI",
+)
+ac_pwm = Bench(
+    bench="ac",
+    sources=("Vaud pwm_buf 0 AC 1",),
+    checks={
+        "PWM audio 62.5kHz rejection": {
+            "metric": "ac_diff_min",
+            "node": "amp_in",
+            "f1_hz": 1000.0,
+            "f2_hz": 62500.0,
+            "min": 35.0,
+        }
+    },
 )
