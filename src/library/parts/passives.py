@@ -385,7 +385,11 @@ class RES_100K_0402(
 
 @description("100R 1%")
 class RES_100R_0402(
-    TwoPin, value="100R 1%", footprint="Resistor_SMD:R_0402_1005Metric", lcsc="C144807"
+    TwoPin,
+    value="100R 1%",
+    footprint="Resistor_SMD:R_0402_1005Metric",
+    lcsc="C144807",
+    pass_power=True,
 ):
     pass
 
@@ -445,6 +449,16 @@ class RES_24K_0603(
     pass
 
 
+@description("23.2k 1%")
+class RES_23K2_0402(
+    TwoPin,
+    value="23.2k 1%",
+    footprint="Resistor_SMD:R_0402_1005Metric",
+    lcsc="C416499",
+):
+    pass
+
+
 @description("2.2k")
 class RES_2K2_0402(
     TwoPin, value="2.2k", footprint="Resistor_SMD:R_0402_1005Metric", lcsc="C25879"
@@ -475,7 +489,11 @@ class RES_4K7_0402(
 
 @description("4.7R")
 class RES_4R7_0603(
-    TwoPin, value="4.7R", footprint="Resistor_SMD:R_0603_1608Metric", lcsc="C23164"
+    TwoPin,
+    value="4.7R",
+    footprint="Resistor_SMD:R_0603_1608Metric",
+    lcsc="C23164",
+    pass_power=True,
 ):
     pass
 
@@ -940,6 +958,16 @@ class CAP_470P_0402_C0G(
     pass
 
 
+@description("390pF 1% C0G")
+class CAP_390P_0402_C0G(
+    TwoPin,
+    value="390pF 1% C0G",
+    footprint="Capacitor_SMD:C_0402_1005Metric",
+    lcsc="C541474",
+):
+    pass
+
+
 @description("4.7nF")
 class CAP_4N7_0402(
     TwoPin, value="4.7nF", footprint="Capacitor_SMD:C_0402_1005Metric", lcsc="C1538"
@@ -1325,6 +1353,21 @@ class CMC_90R_3A(
     Part,
     value="ACM7060-701-2PL-TL01",
     footprint="Inductor_SMD:L_CommonModeChoke_TDK_ACM7060",
+    lcsc="C78246",
+    pass_power=True,
+    underside=Underside.OPEN,
+):
+    P1 = Pin(1, passive)
+    P2 = Pin(2, passive)
+    P3 = Pin(3, passive)
+    P4 = Pin(4, passive)
+
+
+@description("Common-mode choke 700R @100MHz, 4A, for VBUS and GND")
+class CMC_700R_4A(
+    Part,
+    value="SRF7035A-701Y",
+    footprint="Custom:CMC_Bourns_SRF7035A",
     pass_power=True,
     underside=Underside.OPEN,
 ):
@@ -1344,5 +1387,69 @@ class RES_13K3_0402(
 @description("33.2R 1% 50-Ohm 4-way star combiner resistor")
 class RES_33R2_0402(
     TwoPin, value="33.2R 1%", footprint="Resistor_SMD:R_0402_1005Metric", lcsc="C226999"
+):
+    pass
+
+
+@description("24.9R 1%")
+class RES_24R9_0402(
+    TwoPin, value="24.9R 1%", footprint="Resistor_SMD:R_0402_1005Metric", lcsc="C138025"
+):
+    pass
+
+
+@description("55nH LQW18CN55N")
+class IND_55N_0603_CN(TwoPin, value="55nH", footprint="Inductor_SMD:L_0603_1608Metric"):
+    pass
+
+
+@description("120nH LQW18CNR12")
+class IND_120N_0603_CN(
+    TwoPin, value="120nH", footprint="Inductor_SMD:L_0603_1608Metric", lcsc="C1858007"
+):
+    pass
+
+
+@description("160nH LQW18CNR16")
+class IND_160N_0603_CN(
+    TwoPin, value="160nH", footprint="Inductor_SMD:L_0603_1608Metric", lcsc="C1857968"
+):
+    pass
+
+
+@description("270nH LQW18CNR27")
+class IND_270N_0603_CN(
+    TwoPin, value="270nH", footprint="Inductor_SMD:L_0603_1608Metric", lcsc="C883487"
+):
+    pass
+
+
+@description("390nH LQW18CNR39")
+class IND_390N_0603_CN(
+    TwoPin, value="390nH", footprint="Inductor_SMD:L_0603_1608Metric", lcsc="C603115"
+):
+    pass
+
+
+@description("650nH LQW18CNR65")
+class IND_650N_0603_CN(
+    TwoPin, value="650nH", footprint="Inductor_SMD:L_0603_1608Metric"
+):
+    pass
+
+
+@description("1.0uH LQW21HN1R0J00")
+class IND_1U0_0805_HN(
+    TwoPin, value="1.0uH", footprint="Inductor_SMD:L_0805_2012Metric"
+):
+    pass
+
+
+@description("220pF C0G")
+class CAP_220P_0402_C0G(
+    TwoPin,
+    value="220pF C0G 5%",
+    footprint="Capacitor_SMD:C_0402_1005Metric",
+    lcsc="C71693",
 ):
     pass
