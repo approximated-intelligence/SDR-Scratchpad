@@ -94,55 +94,53 @@ def write_ldpc_roms(H: np.ndarray, out_dir: Path, prefix: str) -> None:
 
 
 def main() -> int:
-    out_dir = Path("data/rom")
+    out_dir = Path("rtl/rom")
     pub_dir = Path("ft4_ft8_public")
-    H_ft8 = parse_col_parity_dat(path=pub_dir / "parity.dat")
-    G_ft8 = parse_generator_dat(path=pub_dir / "generator.dat")
-    assert int(np.max(G_ft8 @ H_ft8.T % 2)) == 0
-    write_ldpc_roms(H_ft8, out_dir, "ft8_174_91")
-    write_hex_atomic(
-        out_dir / "ft8_174_91_g.hex",
-        ["".join(str(int(b)) for b in row) for row in G_ft8],
-    )
-    ccsds_json = Path("data/ccsds_ar4ja_tables.json")
-    if ccsds_json.exists():
+    ft8 = (pub_dir / "parity.dat", pub_dir / "generator.dat")
+    missing = [p for p in ft8 if not p.exists()]
+    if not missing:
+        H_ft8 = parse_col_parity_dat(path=ft8[0])
+        G_ft8 = parse_generator_dat(path=ft8[1])
+        assert int(np.max(G_ft8 @ H_ft8.T % 2)) == 0
+        write_ldpc_roms(H_ft8, out_dir, "ft8_174_91")
+        write_hex_atomic(
+            out_dir / "ft8_174_91_g.hex",
+            ["".join(str(int(b)) for b in row) for row in G_ft8],
+        )
+    ccsds_json = Path("rtl/rom/ccsds_ar4ja_tables.json")
+    if not ccsds_json.exists():
+        missing.append(ccsds_json)
+    else:
         write_ldpc_roms(
             ccsds_ar4ja_h(spec_json=ccsds_json, submatrix_m=128, rate="1/2"),
             out_dir,
             "ccsds_256_128",
         )
-    write_gf_roms(out_dir=out_dir, m_bits=6, prim_poly=67, prefix="gf64")
     write_golay24_rom(out_dir)
-    emit_systematic_code(
-        pub_dir / "generator_fst4.dat", out_dir, "fst4_240_101", 101, 240
-    )
-    emit_systematic_code(
-        pub_dir / "generator_fst4w.dat", out_dir, "fst4w_240_74", 74, 240
-    )
-    emit_systematic_code(
-        pub_dir / "generator_msk144.dat", out_dir, "msk144_128_80", 80, 128
-    )
+    for prefix, k_bits, n_bits in (
+        ("fst4_240_101", 101, 240),
+        ("fst4w_240_74", 74, 240),
+        ("msk144_128_90", 90, 128),
+    ):
+        missing += emit_code(
+            generator=Path("code_tables/matrices") / f"generator_{prefix}.dat",
+            parity=Path("code_tables/matrices") / f"parity_{prefix}.dat",
+            out_dir=out_dir,
+            prefix=prefix,
+            k_bits=k_bits,
+            n_bits=n_bits,
+        )
     write_sync_roms(out_dir)
+    if missing:
+        names = ", ".join(str(p) for p in missing)
+        print(
+            f"FAILED: no tables written for missing input {names}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return 1
     print(f"SUCCESS: wrote ROMs from disk inputs to {out_dir}", flush=True)
     return 0
-
-
-def write_gf_roms(
-    *, out_dir: Path, m_bits: int = 6, prim_poly: int = 67, prefix: str = "gf64"
-) -> None:
-    n = (1 << m_bits) - 1
-    gf_exp, gf_log = ([0] * (2 * n), [0] * (n + 1))
-    x = 1
-    for i in range(n):
-        gf_exp[i] = x
-        gf_log[x] = i
-        x <<= 1
-        if x & 1 << m_bits:
-            x ^= prim_poly
-    for i in range(n, 2 * n):
-        gf_exp[i] = gf_exp[i - n]
-    write_hex_atomic(out_dir / f"{prefix}_exp.hex", [f"{v:x}" for v in gf_exp])
-    write_hex_atomic(out_dir / f"{prefix}_log.hex", [f"{v:x}" for v in gf_log])
 
 
 def write_golay24_rom(out_dir: Path) -> None:
@@ -157,20 +155,32 @@ def write_golay24_rom(out_dir: Path) -> None:
     write_hex_atomic(out_dir / "golay24_p.hex", [f"{v:03x}" for v in rows])
 
 
-def emit_systematic_code(
-    gen_path: Path, out_dir: Path, prefix: str, k_bits: int, n_bits: int
-) -> None:
-    if not gen_path.exists():
-        return
+def emit_code(
+    *,
+    generator: Path,
+    parity: Path,
+    out_dir: Path,
+    prefix: str,
+    k_bits: int,
+    n_bits: int,
+) -> list[Path]:
+    """Writes the generator for osd_basis and the sparse checks for ldpc_decoder. Returns the files that are missing.
+
+    The checks can not be taken from the generator: those are dense, and min-sum decoding does not work with them.
+    """
+    missing = [p for p in (generator, parity) if not p.exists()]
+    if missing:
+        return missing
     n_chk = n_bits - k_bits
-    G = parse_generator_dat(path=gen_path, k_bits=k_bits, n_chk=n_chk)
-    P_t = G[:, k_bits:]
-    H = np.concatenate((P_t.T, np.eye(n_chk, dtype=np.uint8)), axis=1)
-    assert int(np.max(G @ H.T % 2)) == 0
+    G = parse_generator_dat(path=generator, k_bits=k_bits, n_chk=n_chk)
+    H = parse_col_parity_dat(path=parity, n_chk=n_chk, n_bits=n_bits)
+    if (G @ H.T % 2).any():
+        raise ValueError(f"{generator} and {parity} do not describe one code")
     write_ldpc_roms(H, out_dir, prefix)
     write_hex_atomic(
         out_dir / f"{prefix}_g.hex", ["".join(str(int(b)) for b in row) for row in G]
     )
+    return []
 
 
 def write_sync_roms(out_dir: Path) -> None:

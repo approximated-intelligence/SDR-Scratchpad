@@ -80,7 +80,7 @@ def emit_fft235_roms(*, n_fft: int, out_dir: Path, prefix: str, tw_w: int = 18) 
 
 
 def main() -> int:
-    out_dir = Path("data/rom")
+    out_dir = Path("rtl/rom")
     for n in (60, 120, 240, 288, 300, 384, 480, 600, 768, 960, 1200, 1536, 2048):
         emit_fft235_roms(n_fft=n, out_dir=out_dir, prefix=f"fft_{n}")
     print(f"SUCCESS: wrote mixed-radix 2/3/5 ROMs to {out_dir}", flush=True)
