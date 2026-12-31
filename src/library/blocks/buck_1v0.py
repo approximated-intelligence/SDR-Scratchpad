@@ -7,15 +7,17 @@ from parts.passives import (
     CAP_100N_0402,
     IND_2U2_4X4,
     RES_5K1_0402,
+    RES_9K53_0402,
     RES_10K_0402,
-    RES_13K3_0402,
     TP_PAD_D1_5,
 )
 from parts.supplies import global_
 
-__doc__ = "TPS62933 buck, 500 kHz, 1.0 V on V1V0. 0.8 V x (1 + 5.1k / 20k) = 1.004 V"
+__doc__ = (
+    "TPS62933 buck, about 2.0 MHz, 1.0 V on V1V0. 0.8 V x (1 + 5.1k / 20k) = 1.004 V"
+)
 rt = Junction("RT frequency pin")
-R_RT = RES_13K3_0402("sets 2.2 MHz switching")
+R_RT = RES_9K53_0402("sets about 2.0 MHz switching")
 sw = Junction("switch node")
 bst = Junction("bootstrap")
 ss = Junction("soft-start")
@@ -47,7 +49,7 @@ class U1(IC_TPS62933):
     EN = global_.NC
 
 
-rt_freq = Chain("sets 2.2 MHz switching", rt - R_RT - global_.GND)
+rt_freq = Chain("sets about 2.0 MHz switching", rt - R_RT - global_.GND)
 output_inductor = Chain("output inductor", sw - L1 - global_.V1V0)
 bootstrap_capacitor = Chain("bootstrap capacitor", bst - C1 - sw)
 soft_start_capacitor = Chain("soft-start capacitor", ss - C2 - global_.GND)
