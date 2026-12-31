@@ -23,6 +23,7 @@
 //   DAB:  100 table taps  104 table twiddles (cos, sin)  108 table phase reference (-, value)  10C table decoder settings  110 GAIN
 //     114 NCO  118 START_AT  11C CONTROL clean copy on[0] find[1] track_nco[2] track_clock[3]  120 SUBCHANNEL first[9:0] count[25:16]
 //   Filter:  140 table taps (re, im)  144 GAIN  148 CONTROL signal[1:0] swap[2] method[5:4] forget[11:8] step[15:12] ridge[20:16]
+//     With LATTICE it is lattice_filter: no sums, taps or gain, memory of 2^(forget + 5) samples, at most 2^20.
 //     14C samples per block  150 TAG    signal: 0 1 beams of band 0 1, 2 DVB-T, 3 DAB. It cancels r in s; with swap = 1 y is s equalised to r.
 // Page 1: 1000 STATUS bit 0 1 sums of band 0 1, 2 DVB-T runs, 3 its guard sums, 4 its row, 5 DAB runs, 6 null symbol found, 7 its guard sums,
 //     8 filter sums, 9 filter takes taps, 10 filter has taps, 11 sums with the clean signal, 12 transport stream locked
@@ -64,6 +65,7 @@ module broadcast_core #(
     parameter L_BLK      = 65536,
     parameter SOLVER     = 1,
     parameter PAR_SOLVE  = 1,
+    parameter LATTICE    = 0,
     parameter MUL3       = 0,
     parameter FIR_EARLY  = 0,
     parameter FIR_WAIT   = 0,
@@ -306,15 +308,25 @@ module broadcast_core #(
     wire signed [ACC_W-1:0] f_sre, f_sim;
     generate
         if (HAS[5]) begin : g_filter
-            adaptive_filter #(.N_TAPS(N_TAPS), .PAR(PAR_FIR), .L_BLK(L_BLK), .ACC_W(ACC_W), .SOLVER(SOLVER), .PAR_SOLVE(PAR_SOLVE), .MUL3(MUL3), .EARLY(FIR_EARLY), .WAIT(FIR_WAIT), .RAMP_F(RAMP_F), .RAMP_STEP(RAMP_STEP)) u_filter (
-                .clk(clk), .rst(rst | ~run[4]), .restart(1'b0), .l_blk(set[7'h53]), .method(flt[5:4]), .forget(flt[11:8]), .ridge_sh(flt[20:16]),
-                .step_sh(flt[15:12]), .in_valid(f_wait), .in_ready(f_rdy), .x_re(f_x[31:16]), .x_im(f_x[15:0]), .d_re(f_d[31:16]),
-                .d_im(f_d[15:0]), .late_x(fir_x), .out_valid(f_vld), .y_re(f_y[31:16]), .y_im(f_y[15:0]), .e_re(f_e[31:16]), .e_im(f_e[15:0]), .ovf(f_ovf),
-                .sum_valid(f_sum), .sum_tag(f_stag), .sum_lost(f_lost), .failed(f_fail), .sum_done(go[10]), .sum_sig(ra[11]),
-                .sum_lag(ra[4+:NW]), .sum_re(f_sre), .sum_im(f_sim), .coef_we(at[7'h50]), .coef_addr(tab), .coef_re(high), .coef_im(wd[17:0]),
-                .gain_we(at[7'h51]), .gain_mult(wd[17:0]), .gain_sh(wd[22:18]), .commit(go[9]), .commit_tag(set[7'h54][15:0]),
-                .load_ready(f_load), .load_err(f_terr), .act_tag(f_atag), .act_live(f_live)
-            );
+            if (LATTICE != 0) begin : g_lattice
+                lattice_filter #(.N_TAPS(N_TAPS), .T(LATTICE), .ACC_W(56), .EARLY(FIR_EARLY)) u_filter (
+                    .clk(clk), .rst(rst | ~run[4]), .forget(flt[11:8] + 5'd5), .ridge_sh(flt[20:16]), .l_blk(fir_len), .in_valid(f_wait), .in_ready(f_rdy),
+                    .x_re(f_x[31:16]), .x_im(f_x[15:0]), .d_re(f_d[31:16]), .d_im(f_d[15:0]), .out_x(fir_x), .out_valid(f_vld), .y_re(f_y[31:16]),
+                    .y_im(f_y[15:0]), .e_re(f_e[31:16]), .e_im(f_e[15:0]), .ovf(f_ovf), .act_tag(f_atag), .act_live(f_live)
+                );
+                assign {f_sum, f_lost, f_fail, f_load, f_terr} = 5'd0;
+                assign {f_stag, f_sre, f_sim} = 0;
+            end else begin : g_blocks
+                adaptive_filter #(.N_TAPS(N_TAPS), .PAR(PAR_FIR), .L_BLK(L_BLK), .ACC_W(ACC_W), .SOLVER(SOLVER), .PAR_SOLVE(PAR_SOLVE), .MUL3(MUL3), .EARLY(FIR_EARLY), .WAIT(FIR_WAIT), .RAMP_F(RAMP_F), .RAMP_STEP(RAMP_STEP)) u_filter (
+                    .clk(clk), .rst(rst | ~run[4]), .restart(1'b0), .l_blk(set[7'h53]), .method(flt[5:4]), .forget(flt[11:8]), .ridge_sh(flt[20:16]),
+                    .step_sh(flt[15:12]), .in_valid(f_wait), .in_ready(f_rdy), .x_re(f_x[31:16]), .x_im(f_x[15:0]), .d_re(f_d[31:16]),
+                    .d_im(f_d[15:0]), .late_x(fir_x), .out_valid(f_vld), .y_re(f_y[31:16]), .y_im(f_y[15:0]), .e_re(f_e[31:16]), .e_im(f_e[15:0]), .ovf(f_ovf),
+                    .sum_valid(f_sum), .sum_tag(f_stag), .sum_lost(f_lost), .failed(f_fail), .sum_done(go[10]), .sum_sig(ra[11]),
+                    .sum_lag(ra[4+:NW]), .sum_re(f_sre), .sum_im(f_sim), .coef_we(at[7'h50]), .coef_addr(tab), .coef_re(high), .coef_im(wd[17:0]),
+                    .gain_we(at[7'h51]), .gain_mult(wd[17:0]), .gain_sh(wd[22:18]), .commit(go[9]), .commit_tag(set[7'h54][15:0]),
+                    .load_ready(f_load), .load_err(f_terr), .act_tag(f_atag), .act_live(f_live)
+                );
+            end
         end else begin : g_no_filter
             assign fir_x = f_x;
             assign {f_rdy, f_vld, f_ovf, f_sum, f_lost, f_fail, f_load, f_terr, f_live} = 9'h100;

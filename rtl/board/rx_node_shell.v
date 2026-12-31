@@ -35,6 +35,7 @@ module rx_node_shell #(
     parameter L_BLK      = 65536,
     parameter SOLVER     = 1,
     parameter PAR_SOLVE  = 1,
+    parameter LATTICE    = 0,
     parameter FOLD       = 0,
     parameter MUL3       = 0,
     parameter FIR_EARLY  = 0,
@@ -276,7 +277,7 @@ module rx_node_shell #(
     wire [31:0] r_word;
     broadcast_core #(
         .HAS(HAS), .N_ANT(N_ANT), .LO_PERIOD(LO_PERIOD), .DOWN(DOWN), .N_DDC(N_DDC), .PAR_DDC(PAR_DDC), .UP2(UP2), .DOWN2(DOWN2), .N_DDC2(N_DDC2),
-        .PAR_DDC2(PAR_DDC2), .EXT_MEM(EXT_MEM), .N_TAPS(N_TAPS), .PAR_FIR(PAR_FIR), .L_BLK(L_BLK), .SOLVER(SOLVER), .PAR_SOLVE(PAR_SOLVE), .MUL3(MUL3), .FOLD(FOLD),
+        .PAR_DDC2(PAR_DDC2), .EXT_MEM(EXT_MEM), .N_TAPS(N_TAPS), .PAR_FIR(PAR_FIR), .L_BLK(L_BLK), .SOLVER(SOLVER), .PAR_SOLVE(PAR_SOLVE), .LATTICE(LATTICE), .MUL3(MUL3), .FOLD(FOLD),
         .FIR_EARLY(FIR_EARLY), .FIR_WAIT(FIR_WAIT), .RAMP_F(RAMP_F), .RAMP_STEP(RAMP_STEP), .L_SUM(L_SUM), .PAR_NULL(PAR_NULL), .BYPASS_BF(BYPASS_BF), .REC_AW(REC_AW), .OF_UP(OF_UP),
         .OF_DOWN(OF_DOWN), .OF_TAPS(OF_TAPS), .OF_PAR(OF_PAR), .LAG(LAG), .SYM_LEN(SYM_LEN), .BIN(BIN)
     ) u_core (

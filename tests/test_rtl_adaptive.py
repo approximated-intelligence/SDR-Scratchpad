@@ -178,6 +178,37 @@ def test_a_block_with_two_signals_gives_no_taps(tmp_path: Path) -> None:
     assert rest_db(out=out, d=d, block=5) < -35
 
 
+def test_lattice_works_sample_by_sample(tmp_path: Path) -> None:
+    """Four stages, a memory of 512 samples: five memories after the start the echoes are 40 dB down."""
+    n, stages, clocks = 3000, 4, 16
+    rng = np.random.default_rng(6)
+    x = np.rint(4000 * band_noise(rng=rng, count=n, width=0.76))
+    d = np.rint(np.convolve(x, [0.5, 0.15j, -0.05])[:n])
+    up = {k: np.repeat(v, clocks) for k, v in (("x", x), ("d", d))}
+    out = drive(
+        tmp=tmp_path,
+        module="lattice_filter",
+        params={"N_TAPS": stages, "T": clocks, "ACC_W": 56},
+        inputs={
+            "forget": (5, 9),
+            "ridge_sh": (5, 14),
+            "l_blk": (32, 512),
+            "in_valid": (1, np.arange(n * clocks) % clocks == 0),
+            "x_re": (16, up["x"].real),
+            "x_im": (16, up["x"].imag),
+            "d_re": (16, up["d"].real),
+            "d_im": (16, up["d"].imag),
+        },
+        outputs={"out_valid": 1, "e_re": -16, "e_im": -16, "y_re": -16, "y_im": -16},
+        idle=60,
+    )
+    v = out["out_valid"] == 1
+    e, y = (out[k + "_re"][v] + 1j * out[k + "_im"][v] for k in "ey")
+    late = (5 * stages + 8) // clocks + 2
+    assert np.array_equal((y + e)[late:], d[: n - late])
+    assert np.mean(np.abs(e[-400:]) ** 2) < 1e-4 * np.mean(np.abs(d) ** 2)
+
+
 def test_early_taps_reach_before_the_reference(tmp_path: Path) -> None:
     x, d, _ = signals(blocks=4, width=0.76, gain=1.0)
     ahead = np.r_[d[4:], np.zeros(4)]
