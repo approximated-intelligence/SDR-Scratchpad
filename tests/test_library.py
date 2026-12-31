@@ -29,7 +29,7 @@ def test_board_is_erc_clean(design: Path) -> None:
 def test_kicad_names() -> None:
     nets = load_design(SRC / "trx_v4_usb5v" / "board.py")["nets"]
     assert "/rx/mixer/i_p" in nets
-    assert all(n.startswith("/") or n.isupper() for n in nets)
+    assert all(n.startswith(("/", "Net-(")) or n.isupper() for n in nets)
 
 
 def test_tayloe_samples_i_and_q_at_opposite_phases() -> None:
@@ -74,15 +74,25 @@ def test_silkscreen_labels_come_from_the_blocks() -> None:
 BLOCKS = sorted(
     p.stem for p in (SRC / "library" / "blocks").glob("*.py") if p.stem != "__init__"
 )
+EXTENDED_BY = {
+    line.split()[1].removeprefix("blocks."): block
+    for block in BLOCKS
+    for line in (SRC / "library" / "blocks" / f"{block}.py")
+    .read_text(encoding="utf-8")
+    .splitlines()
+    if line.startswith("from blocks.")
+}
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("block", BLOCKS)
 def test_block_compiles_on_its_own(block: str) -> None:
-    """Each block compiles as the only use in a test top, with every port left open (NC)."""
+    """Each block compiles as the only use in a test top, with every port left open (NC); a block that others extend is
+    incomplete without them and compiles as part of one of them."""
     defs = load_library(lib_dir=SRC / "library")
-    ports = dict(defs[block]).get("ports", {})
-    defs["_test_top"] = {"u": {"part": block, **dict.fromkeys(ports, "global.NC")}}
+    used = EXTENDED_BY.get(block, block)
+    ports = dict(defs[used]).get("ports", {})
+    defs["_test_top"] = {"u": {"part": used, **dict.fromkeys(ports, "global.NC")}}
     footprints = _read_design(SRC / "library" / "boards" / "trx_v4_base.py")[
         "footprints"
     ]

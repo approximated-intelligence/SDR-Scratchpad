@@ -1,6 +1,46 @@
-"""Shared SSOT loader: the design modules in src (data in Python syntax, read with ast) and the
-part and block library in src/library (tools/lib_loader.py)."""
+from collections.abc import Iterator
+from fnmatch import fnmatchcase
 
+
+def expand_names(*, node: object, names: dict[str, list[str]]) -> object:
+    """Replaces, in every list, a net pattern ("/ch?/LO1") by the nets it matches, a part path ("usb/CMC1") by its ref
+    and a path pattern ("ch1/rx/*") by the refs it matches. Net patterns start with "/" or "*"."""
+    if isinstance(node, dict):
+        return {k: expand_names(node=v, names=names) for k, v in node.items()}
+    if not isinstance(node, list):
+        return node
+    flat: list[object] = []
+    for item in node:
+        if (
+            isinstance(item, str)
+            and "/" in item[1:]
+            and item[0] not in "/*"
+            and any(c in item for c in "*?")
+        ):
+            refs = [
+                r
+                for path, (r, *_) in names.items()
+                if path != "nets" and fnmatchcase(path, item)
+            ]
+            if not refs:
+                raise ValueError(f"no part matches {item!r}")
+            flat += [r for r in refs if r not in flat]
+        elif isinstance(item, str) and "/" in item and any(c in item for c in "*?"):
+            flat += [
+                n
+                for a, (n, *_) in names.items()
+                if a[0] == "/" and fnmatchcase(a, item) and n not in flat
+            ]
+        else:
+            flat += (
+                names[item]
+                if isinstance(item, str) and item in names
+                else [expand_names(node=item, names=names)]
+            )
+    return flat
+
+
+"Shared SSOT loader: the design modules in src (data in Python syntax, read with ast) and the\npart and block library in src/library (tools/lib_loader.py)."
 import ast
 import csv
 import os
@@ -222,6 +262,26 @@ def project_meta(data: dict) -> dict:
     }
 
 
+PLANE_GAP_MM = 0.3
+
+
+def plane_areas(
+    *, ldef: dict, x0: float, x1: float, inset_mm: float
+) -> list[tuple[str, float, float]]:
+    """Net, left and right end of each copper area of a plane layer, in board coordinates: one area, or left_net up to
+    left_net_to_x_mm (measured from the left edge) and the net of the layer behind it."""
+    net, left, right = (str(ldef["net"]), x0 + inset_mm, x1 - inset_mm)
+    if "left_net" not in ldef:
+        return [(net, left, right)]
+    edge = x0 + float(ldef["left_net_to_x_mm"])
+    if not left < edge < right:
+        raise ValueError(f"left_net_to_x_mm of the {net} plane lies outside the board")
+    return [
+        (str(ldef["left_net"]), left, edge - PLANE_GAP_MM / 2),
+        (net, edge + PLANE_GAP_MM / 2, right),
+    ]
+
+
 def pour_nets(data: dict) -> set[str]:
     """Returns high-fanout pour/plane nets from [board].pour_nets; fails closed if omitted."""
     brd = data.get("board") or data["floorplan"]["board"]
@@ -271,13 +331,19 @@ def schema_views(data: dict) -> dict:
             "forbid_net",
             "edge_strip",
             "corner_mark",
+            "class_spacing",
         ):
             raise ValueError(f"rule {rname!r}: unknown type {r['type']!r}")
         if r.get("type") == "stitch" and any(k in r for k in ("at", "edge", "row")):
             raise ValueError(
                 f"rule {rname!r}: stitch rules cannot carry placement keys"
             )
-        if r.get("type") in ("supply_filter", "forbid_net", "corner_mark"):
+        if r.get("type") in (
+            "supply_filter",
+            "forbid_net",
+            "corner_mark",
+            "class_spacing",
+        ):
             continue
         ap = r.get("applies_to")
         props = {k: v for k, v in r.items() if k not in ("name", "applies_to")}
@@ -332,10 +398,29 @@ def schema_views(data: dict) -> dict:
     }
 
 
+def class_spacings(data: dict) -> list[tuple[str, list[str], list[str], dict]]:
+    """The class_spacing rules: name, the net classes on both sides, and the rule. Its patterns are matched against
+    the net classes that have nets on this board."""
+    used = [name for name, c in data["net_classes"].items() if c["nets"]]
+
+    def matching(patterns: list[str]) -> list[str]:
+        return [n for n in used if any(fnmatchcase(n, p) for p in patterns)]
+
+    return [
+        (rname, matching(r["from_classes"]), matching(r["to_classes"]), r)
+        for rname, r in _iter_rules(data)
+        if r.get("type") == "class_spacing"
+    ]
+
+
 def _deep_merge(base: dict, child: dict) -> dict:
+    """The child's values replace those of the base; a key with "+" at its end adds to the list of the base."""
     out = dict(base)
     for k, v in child.items():
         if k == "extends":
+            continue
+        if k.endswith("+"):
+            out[k[:-1]] = [*out[k[:-1]], *v]
             continue
         if isinstance(out.get(k), dict) and isinstance(v, dict):
             out[k] = _deep_merge(out[k], v)
@@ -366,12 +451,49 @@ def board_netlist(*, data: dict, src_dir: Path) -> FlatNetlist:
                 f"[library.replace] names an unknown block: {old!r} -> {new!r}"
             )
         defs[old] = defs[new]
-    return compile_design(
+    flat = compile_design(
         defs=defs,
         top=str(lib["top"]),
         custom_fps=dict(data.get("footprints", {})),
         annotation=dict(dict(data.get("project", {})).get("annotation", {})),
     )
+    apply_assembly(data=data, flat=flat, defs=defs)
+    return flat
+
+
+def apply_assembly(*, data: dict, flat: FlatNetlist, defs: dict) -> None:
+    """Applies the assembly tables, which change what is fitted but not the copper. parts gives a part path or a
+    pattern ("ch3/rx/*") another library part with the same footprint and pins, fitted and not_fitted list paths or
+    patterns. Over all tables parts goes first and not_fitted last, so the order of the tables does not matter."""
+    tables = dict(data.get("assembly", {}))
+    for name, table in tables.items():
+        unknown = set(table) - {"not_fitted", "fitted", "parts"}
+        if unknown:
+            raise ValueError(f"assembly {name!r}: unknown keys {sorted(unknown)}")
+
+    def matches(key: str) -> Iterator[tuple[str, str, str]]:
+        for name, table in tables.items():
+            for pattern in table.get(key, ()):
+                refs = [r for p, r in flat.ref_of.items() if fnmatchcase(p, pattern)]
+                if not refs:
+                    raise ValueError(f"assembly {name!r}: no part matches {pattern!r}")
+                yield from ((name, pattern, ref) for ref in refs)
+
+    for name, pattern, ref in matches("parts"):
+        part, old = tables[name]["parts"][pattern], flat.parts[ref]
+        new = dict(defs[part])
+        pads = {p: v[0] for p, v in dict(new.get("pins", {})).items()}
+        if new["footprint"] != old["footprint"] or (pads and pads != old["pin_names"]):
+            raise ValueError(
+                f"assembly {name!r}: {part} does not fit in place of {pattern}"
+            )
+        fields = ("description", "value", "lcsc", "dnp")
+        flat.parts[ref] = {k: v for k, v in old.items() if k not in fields} | {
+            k: new[k] for k in fields if k in new
+        }
+    for key in ("fitted", "not_fitted"):
+        for _, _, ref in matches(key):
+            flat.parts[ref] = {**flat.parts[ref], "dnp": key == "not_fitted"}
 
 
 def library_board(*, data: dict, src_dir: Path) -> tuple[dict, dict, FlatNetlist]:
@@ -398,9 +520,22 @@ def library_board(*, data: dict, src_dir: Path) -> tuple[dict, dict, FlatNetlist
     return (parts, nets, flat)
 
 
+def net_names(*, flat: FlatNetlist) -> dict[str, str]:
+    """The names a design file may use for each net: the board's own, or /<path>/Net-(<REF>-Pad<N>), with the sheet of
+    that part, for a net that has no name in the blocks."""
+    sheets = {
+        n: flat.parts[n[5:].partition("-Pad")[0]]["_path"]
+        for n in flat.nets
+        if n.startswith("Net-(")
+    }
+    return {
+        f"{str(sheets[n]).rstrip('/')}/{n}" if n in sheets else n: n for n in flat.nets
+    }
+
+
 def merge_block_data(*, data: dict, flat: FlatNetlist) -> None:
-    """Adds the macros, rules and IC pin declarations of the library blocks to the design's own; a name the
-    design also uses is an error."""
+    """Adds the macros, rules, IC pin declarations and bench parts of the library blocks to the design's own;
+    a name the design also uses is an error."""
     for key, found in (
         ("macros", flat.macros),
         ("rules", flat.rules),
@@ -413,6 +548,20 @@ def merge_block_data(*, data: dict, flat: FlatNetlist) -> None:
                 f"{key} declared both in the design and in library blocks: {clash}"
             )
         data[key] = {**own, **found}
+    benches = data["spice"]["benches"] if "spice" in data else {}
+    for name, part in flat.benches.items():
+        if name not in benches:
+            raise ValueError(
+                f"block bench {name!r} has no analysis in the design's spice benches"
+            )
+        bench = benches[name]
+        clash = sorted(set(bench["checks"]) & set(part["checks"]))
+        if clash:
+            raise ValueError(
+                f"spice checks declared both in the design and in blocks: {clash}"
+            )
+        bench["sources"] = [*bench["sources"], *part["sources"]]
+        bench["checks"] = {**bench["checks"], **part["checks"]}
 
 
 def load_design(design_path: Path) -> dict:
@@ -425,6 +574,13 @@ def load_design(design_path: Path) -> dict:
     data["parts"], data["nets"], flat = library_board(
         data=data, src_dir=design_path.parent
     )
+    data["_net_names"] = net_names(flat=flat)
+    names = {
+        **{name: [net] for name, net in data["_net_names"].items()},
+        **{path: [ref] for path, ref in flat.ref_of.items() if "/" in path},
+    }
+    for table in ("board", "net_classes", "rules", "exceptions"):
+        data[table] = expand_names(node=data.get(table, {}), names=names)
     merge_block_data(data=data, flat=flat)
     macros, _ = resolve_macros(data)
     by_dom: dict[str, list[str]] = {}
@@ -458,6 +614,9 @@ def load_design(design_path: Path) -> dict:
             if ref not in ranked or tier >= ranked[ref][0]:
                 ranked[ref] = (tier, side)
     data["_resolved_sides"] = {k: v[1] for k, v in ranked.items()}
+    data["_block_of"] = {
+        ref: path.rpartition("/")[0] for path, ref in flat.ref_of.items()
+    }
     return data
 
 

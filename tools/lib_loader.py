@@ -20,10 +20,11 @@ Accepted statements, anything else is an error naming file and line:
                  @description("...") class REF(<Part>): PIN = <point>
                  @description("...") class ref(SubBlock, block=<block>): PORT = <point>
                  NAME = Macro(<members>, domain=, emit=, susceptible=, cluster=) | Rule(<fields>)
+                 NAME = Bench(bench="ac", sources=(...), checks={...})
                  <pin or point>.pinout("SIGNAL", Role.X[, target]) on a pin line or a part pin in a chain
 
 Names must be defined before they are used, as in Python. A block definition also carries "pinouts"
-({REF: {pad: {"signal", "role", "target"}}}), "macros" and "rules", each keyed by the local name.
+({REF: {pad: {"signal", "role", "target"}}}), "macros", "rules" and "benches", each keyed by the local name.
 """
 
 import ast
@@ -236,7 +237,6 @@ def read_part_class(*, path: Path, node: ast.ClassDef) -> tuple[dict, Pins]:
         defn["_kicad_rows"] = k_rows
     if not defn.get("footprint"):
         raise fail(path=path, node=node, msg=f"part {node.name} has no footprint")
-    # a Pin line in the body replaces the pin of the same name from the KiCad symbol
     own = {
         t.id
         for s in node.body
@@ -247,7 +247,6 @@ def read_part_class(*, path: Path, node: ast.ClassDef) -> tuple[dict, Pins]:
     rows: list[tuple[str, str, str, str]] = [
         r for r in defn.pop("_kicad_rows", ()) if r[0] not in own
     ]
-
     for stmt in node.body:
         if isinstance(stmt, ast.Pass):
             continue
@@ -412,6 +411,41 @@ class BlockSrc(NamedTuple):
 
     path: Path
     tree: ast.Module
+
+
+def with_base(
+    *, name: str, trees: dict[str, ast.Module], seen: tuple[str, ...] = ()
+) -> ast.Module:
+    """A block that imports names from another block, from blocks.rx_node import soc, is that block plus its own statements.
+    A block that it reaches on two ways counts once."""
+    if name in seen:
+        raise ValueError(f"blocks extend each other: {(*seen, name)}")
+    body: list[ast.stmt] = []
+    own = trees[name].body
+    docs = [
+        n
+        for n in own
+        if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "__doc__"
+    ]
+    for node in own:
+        if isinstance(node, ast.ImportFrom) and str(node.module).startswith("blocks."):
+            base = with_base(
+                name=str(node.module).removeprefix("blocks."),
+                trees=trees,
+                seen=(*seen, name),
+            )
+            known = {id(n) for n in body}
+            body += [
+                n
+                for n in base.body
+                if id(n) not in known
+                and not (
+                    docs
+                    and isinstance(n, ast.Assign)
+                    and (ast.unparse(n.targets[0]) == "__doc__")
+                )
+            ]
+    return ast.Module(body=[*body, *own], type_ignores=[])
 
 
 def operands(node: ast.expr) -> list[ast.expr]:
@@ -695,6 +729,7 @@ def read_block(
         "pinouts": {},
         "macros": {},
         "rules": {},
+        "benches": {},
     }
     first_line = src.tree.body[0].lineno if src.tree.body else 1
     defn["_src_path"] = (
@@ -815,6 +850,18 @@ def read_block(
                 defn["rules"][name] = {
                     k: value_of(ctx=ctx, node=v) for k, v in kws.items()
                 }
+            case "Bench":
+                if args or not {"bench"} <= set(kws) <= {"bench", "sources", "checks"}:
+                    raise fail(
+                        path=path, node=node, msg="Bench(bench=, sources=, checks=)"
+                    )
+                try:
+                    lits = {k: ast.literal_eval(v) for k, v in kws.items()}
+                    defn["benches"][name] = {"sources": (), "checks": {}, **lits}
+                except ValueError:
+                    raise fail(
+                        path=path, node=node, msg="Bench takes literals only"
+                    ) from None
             case "Chain":
                 if len(args) != 2:
                     raise fail(path=path, node=node, msg="Chain(description, operands)")
@@ -861,6 +908,7 @@ def read_block(
         "pinouts",
         "macros",
         "rules",
+        "benches",
     ):
         if not defn[key]:
             del defn[key]
@@ -870,12 +918,18 @@ def read_block(
 def load_library(*, lib_dir: Path) -> dict[str, dict]:
     """Reads parts/*.py and blocks/*.py into one namespace of definitions."""
     defs, pins = load_parts(parts_dir=lib_dir / "parts")
-    srcs = {
-        p.stem: BlockSrc(
-            path=p, tree=ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
-        )
+    paths = {
+        p.stem: p
         for p in sorted((lib_dir / "blocks").glob("*.py"))
         if p.name != "__init__.py"
+    }
+    trees = {
+        name: ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+        for name, p in paths.items()
+    }
+    srcs = {
+        name: BlockSrc(path=p, tree=with_base(name=name, trees=trees))
+        for name, p in paths.items()
     }
     clash = sorted(set(srcs) & set(defs))
     if clash:

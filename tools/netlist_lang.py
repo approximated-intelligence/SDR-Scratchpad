@@ -39,6 +39,13 @@ Placement groups and rules live in the block whose parts they name, after those 
 
     mcu_block = Macro(U1, swd, C1, domain="digital", emit=("digital",), cluster="MCU_BLE")
     place_u1 = Rule(applies_to=(U1,), rot=45, max_mm={J1: 14.0})
+
+SPICE checks live in the block whose circuit they check; the board file holds each bench's analysis:
+
+    lpf_ac = Bench(bench="ac", sources=("Vtx _tx 0 AC 2", "Rtx _tx IN 7.83"), checks={"...": {"node": "ant"}})
+
+Node fields name the block's ports and junctions (sub/NAME inside a sub-block), supplies, 0, or a private
+node starting with "_"; the compiler turns them into board net names.
 """
 
 import copy
@@ -314,3 +321,14 @@ class Rule:
 
     def __init__(self, **fields: object) -> None:
         self.fields = fields
+
+
+class Bench:
+    """This block's part of a SPICE bench: extra source lines and checks, with nodes named in the block."""
+
+    def __init__(
+        self, *, bench: str, sources: tuple[str, ...] = (), checks: dict | None = None
+    ) -> None:
+        self.bench = bench
+        self.sources = sources
+        self.checks = checks

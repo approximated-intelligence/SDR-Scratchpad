@@ -176,7 +176,7 @@ def audit_naming_conventions(
 ) -> list[str]:
     valid_ref_re = re.compile("^[A-Z]+[0-9]+$")
     valid_net_re = re.compile(
-        "^(?:[A-Z][A-Z0-9_]*|(?:/[a-z][a-z0-9_]*)+/(?:[A-Za-z][A-Za-z0-9_]*|Net-\\([A-Z]+[0-9]+-Pad[A-Za-z0-9]+\\)))$"
+        "^(?:[A-Z][A-Z0-9_]*|(?:/[a-z][a-z0-9_]*)+/[A-Za-z][A-Za-z0-9_]*|Net-\\([A-Z]+[0-9]+-Pad[A-Za-z0-9]+\\))$"
     )
     errs = [
         f"Designator {r!r} violates naming convention"
@@ -186,7 +186,7 @@ def audit_naming_conventions(
         if not valid_ref_re.fullmatch(r)
     ]
     errs.extend(
-        f"Net {n!r} is not a KiCad net name (SUPPLY, /path/NAME or /path/Net-(REF-PadN))"
+        f"Net {n!r} is not a KiCad net name (SUPPLY, /path/NAME or Net-(REF-PadN))"
         for n in sorted(set(pin_to_net.values()) | set(pcb_pads.values()))
         if n and (not valid_net_re.fullmatch(n))
     )
@@ -256,6 +256,33 @@ def audit_ic_joint_counts(data: dict, bom: dict[str, dict[str, str]]) -> list[st
     return errs
 
 
+def _series_bridged(
+    *,
+    local: str,
+    rail: str,
+    spref: str,
+    damping: set[str],
+    pin_to_net: dict[tuple[str, str], str],
+) -> bool:
+    """True if at most three spref* or damping parts in series, at least one spref*, lead from local to rail."""
+    two = {
+        rr: (pin_to_net.get((rr, "1"), ""), pin_to_net.get((rr, "2"), ""))
+        for rr, _ in pin_to_net
+        if rr.startswith(spref) or rr in damping
+    }
+    frontier = {(local, False)}
+    for _ in range(3):
+        step = set()
+        for net, seen_l in frontier:
+            for rr, (a, b) in two.items():
+                if net in (a, b) and a and b and a != b:
+                    step.add((b if net == a else a, seen_l or rr.startswith(spref)))
+        if (rail, True) in step:
+            return True
+        frontier = {s for s in step if s[0] != rail}
+    return False
+
+
 def audit_pa_supply_isolation(
     data: dict,
     pin_to_net: dict[tuple[str, str], str],
@@ -277,13 +304,12 @@ def audit_pa_supply_isolation(
             errs.append(f"{r['name']}: {r['pin']} not isolated from {raw_rail}")
             continue
         spref = str(r["series_prefix"])
-        bridged = any(
-            (
-                rr.startswith(spref)
-                and pin_to_net.get((rr, "1")) in (local_net, raw_rail)
-                and (pin_to_net.get((rr, "2")) in (local_net, raw_rail))
-                for rr, _ in net_to_pins.get(local_net, [])
-            )
+        bridged = _series_bridged(
+            local=local_net,
+            rail=raw_rail,
+            spref=spref,
+            damping=set(r["damping"]) if "damping" in r else set(),
+            pin_to_net=pin_to_net,
         )
         if not bridged:
             errs.append(

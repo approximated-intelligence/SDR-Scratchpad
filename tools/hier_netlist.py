@@ -21,13 +21,15 @@ point through two-pin parts (entered at their first pad, left at their second) a
 Every pin of every part used must be connected or NC, every port must be used, every junction must join at
 least two pins; this is checked per block, so each block is valid on its own.
 Flattening follows KiCad: refs per sheet (sheet*step+n) or flat; a net is named by its supply, else by the
-shallowest port on it (/<path>/<PORT>), else by a junction (/<path>/<junction>), else /<path>/Net-(<REF>-Pad<N>).
+shallowest port on it (/<path>/<PORT>), else by a junction (/<path>/<junction>), else Net-(<REF>-Pad<N>).
 Compile state lives in an explicit Graph record that is passed around, never in module globals.
 """
 
 import re
 from itertools import pairwise
 from typing import NamedTuple
+
+from spice_benches import collect_benches
 
 AUTO_LEVEL = 1000000
 JUNCTION_LEVEL = AUTO_LEVEL - 1
@@ -45,6 +47,7 @@ RESERVED_BLOCK_KEYS: frozenset[str] = frozenset(
         "pinouts",
         "macros",
         "rules",
+        "benches",
         "underside",
         "_src_path",
         "_src_line",
@@ -121,6 +124,7 @@ class FlatNetlist(NamedTuple):
     rules: dict[str, dict]
     pinouts: dict[str, dict]
     point_nets: dict[str, str]
+    benches: dict[str, dict]
 
 
 class PinDecl(NamedTuple):
@@ -155,6 +159,7 @@ class Graph(NamedTuple):
     pin_decls: list[PinDecl]
     point_nodes: dict[str, int]
     errors: list[str]
+    benches: list[tuple[str, str, dict]]
 
 
 class Cfg(NamedTuple):
@@ -183,6 +188,7 @@ def new_graph() -> Graph:
         rules={},
         pin_decls=[],
         point_nodes={},
+        benches=[],
         errors=[],
     )
 
@@ -547,9 +553,7 @@ def place(
                     scope.node_of[ref, pad] = node_new(
                         g=g,
                         level=AUTO_LEVEL,
-                        name=f"/{inst_key}/Net-({gref}-Pad{pad})"
-                        if inst_key
-                        else f"Net-({gref}-Pad{pad})",
+                        name=f"Net-({gref}-Pad{pad})",
                     )
                     g.pins.append((gref, pad, scope.node_of[ref, pad]))
                 g.ref_of[f"{inst_key}/{ref}" if inst_key else ref] = gref
@@ -767,7 +771,18 @@ def board_name(*, g: Graph, scope: Scope, sym: object) -> object:
     and dicts; plain values pass through."""
     match sym:
         case list():
-            return [board_name(g=g, scope=scope, sym=s) for s in sym]
+            out: list[object] = []
+            for s in sym:
+                inst = (
+                    "/".join((*scope.path, str(s[0])))
+                    if type(s).__name__ == "Sym"
+                    else ""
+                )
+                if inst in g.instance_refs and inst:
+                    out += members(g=g, inst=inst)
+                else:
+                    out.append(board_name(g=g, scope=scope, sym=s))
+            return out
         case dict():
             return {
                 board_name(g=g, scope=scope, sym=k): board_name(g=g, scope=scope, sym=v)
@@ -799,9 +814,11 @@ def sym_name(*, g: Graph, scope: Scope, path: str) -> str:
 
 def declare(*, g: Graph, scope: Scope, block: dict) -> None:
     """Collects the block's macros, rules and IC pin declarations under board names. A rule is named by its
-    block use (rx/mixer/place_u1); a macro keeps its own name, which must be unique on the board."""
+    block use (rx/mixer/place_u1); a macro keeps its own name, and a second one
+    of that name gets its block use in front."""
     inst = "/".join(scope.path)
-    for name, macro in dict(block.get("macros", {})).items():
+    for local, macro in dict(block.get("macros", {})).items():
+        name = f"{inst}/{local}" if local in g.macros else local
         if name in g.macros:
             raise ValueError(
                 f"{scope.where}: macro {name} is declared twice on the board"
@@ -809,12 +826,17 @@ def declare(*, g: Graph, scope: Scope, block: dict) -> None:
         g.macros[name] = {
             k: board_name(g=g, scope=scope, sym=v) for k, v in dict(macro).items()
         }
-        g.macro_of[f"{inst}/{name}" if inst else name] = name
+        g.macro_of[f"{inst}/{local}" if inst else local] = name
     for local, rule in dict(block.get("rules", {})).items():
         name = f"{inst}/{local}" if inst else local
         g.rules[name] = {
             k: board_name(g=g, scope=scope, sym=v) for k, v in dict(rule).items()
         }
+    match block:
+        case {"benches": benches}:
+            g.benches.extend(
+                (inst, local, dict(b)) for local, b in dict(benches).items()
+            )
     for ref, pins in dict(block.get("pinouts", {})).items():
         gref = g.ref_of[f"{inst}/{ref}" if inst else ref]
         for pin, decl in dict(pins).items():
@@ -928,6 +950,11 @@ def compile_design(
         )
     apply_labels(g=g)
     nets = collect_nets(g=g)
+    point_nets = {
+        key: min(g.names[node_find(g=g, a=node)])[1]
+        for key, node in g.point_nodes.items()
+    }
+    supplies = {n for n, d in defs.items() if kind_of(dict(d)) == "supply"}
     return FlatNetlist(
         parts=name_probes(parts=g.parts, nets=nets),
         nets=nets,
@@ -940,8 +967,18 @@ def compile_design(
         macros=g.macros,
         rules=g.rules,
         pinouts=pin_targets(g=g, nets=nets),
-        point_nets={
-            key: min(g.names[node_find(g=g, a=node)])[1]
-            for key, node in g.point_nodes.items()
-        },
+        point_nets=point_nets,
+        benches=collect_benches(
+            benches=g.benches, points=point_nets, keep={"0", *supplies}
+        ),
     )
+
+
+def members(*, g: Graph, inst: str) -> list[str]:
+    """A sub-block as a macro member: its own macros, and its parts that are in none of them."""
+    own = [m for k, m in g.macro_of.items() if k.startswith(f"{inst}/")]
+    inner = {str(p) for m in own for p in g.macros[m]["parts"]}
+    return [
+        *(m for m in own if m not in inner),
+        *(r for r in g.instance_refs[inst] if r not in inner),
+    ]

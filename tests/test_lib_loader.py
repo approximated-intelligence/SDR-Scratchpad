@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from hier_netlist import compile_design
 from lib_loader import load_library
+from ssot import _deep_merge
 
 PARTS = '\nfrom netlist_lang import NoConnect, Part, Pin, Supply, TwoPin, Underside, description, passive, power_in\n\n\nclass global_:\n    GND = Supply("ground", voltage="0")\n    NC = NoConnect("not connected")\n\n\n@description("test resistor")\nclass RES_1K(TwoPin, value="1k", footprint="Resistor_SMD:R_0402_1005Metric"):\n    pass\n\n\n@description("test header")\nclass HDR_3(\n    Part,\n    value="hdr",\n    footprint="Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",\n    underside=Underside.CLOSED,\n):\n    SIG = Pin(1, passive)\n    GND = Pin((2, 3), power_in)\n'
 TOP = '\nfrom netlist_lang import Chain, Domain, Junction, Macro, Role, Rule, description\nfrom parts import HDR_3, RES_1K, global_\n\n__doc__ = "test board"\nmid = Junction("between R1 and the header")\nR1 = RES_1K("series resistor").silkscreen("1k")\n\n\n@description("header")\nclass J1(HDR_3):\n    SIG = mid.silkscreen("SIG")\n    GND = global_.GND.pinout("GND", Role.GND)\n\n\nfeed = Chain("R1 to the header", global_.GND - R1 - mid)\nheader = Macro(J1, R1, domain=Domain.AUDIO, cluster="UI")\nplace_header = Rule(applies_to=(header,), side="bottom")\n'
@@ -27,6 +28,29 @@ def test_compiles_tuple_pads_and_labels(tmp_path: Path) -> None:
     assert sorted(flat.nets["GND"]) == ["J1.2", "J1.3", "R1.1"]
     assert flat.parts["J1"]["pinouts"] == {"1": "SIG"}
     assert flat.parts["R1"]["legends"] == {"1": "1k"}
+
+
+def test_a_design_adds_to_a_list_of_its_base() -> None:
+    base = {"class": {"width_mm": 0.2, "nets": ["/a"]}}
+    assert _deep_merge(base, {"class": {"nets+": ["/b"]}})["class"] == {
+        "width_mm": 0.2,
+        "nets": ["/a", "/b"],
+    }
+    assert _deep_merge(base, {"class": {"nets": ["/b"]}})["class"]["nets"] == ["/b"]
+    assert base["class"]["nets"] == ["/a"]
+
+
+def test_a_block_reached_on_two_ways_counts_once(tmp_path: Path) -> None:
+    middle = "from blocks.top import mid\nfrom netlist_lang import Junction\n\nn2 = Junction('second')\n"
+    board = "from blocks.middle import n2\nfrom blocks.top import mid\nfrom netlist_lang import Chain\nfrom parts import RES_1K\n\n"
+    board += "R2 = RES_1K('link')\nR3 = RES_1K('link')\nlink = Chain('mid to n2', mid - R2 - n2 - R3 - mid)\n"
+    lib = library(tmp_path, TOP)
+    for name, text in (("middle", middle), ("board", board)):
+        (lib / "blocks" / f"{name}.py").write_text(text, encoding="utf-8")
+    flat = compile_design(
+        defs=load_library(lib_dir=lib), top="board", custom_fps={}, annotation={}
+    )
+    assert sorted(flat.parts) == ["J1", "R1", "R2", "R3"]
 
 
 def test_block_macros_rules_and_pinouts(tmp_path: Path) -> None:

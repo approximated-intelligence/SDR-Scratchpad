@@ -55,6 +55,17 @@ def base_files(*, design: Path, lib_dir: Path) -> set[str]:
     return found
 
 
+def swapped_parts(*, lib_dir: Path, assembly: dict) -> set[str]:
+    """The part files behind the parts that the assembly tables put in place of others."""
+    names = {str(p) for t in assembly.values() for p in t.get("parts", {}).values()}
+    return {
+        f"parts/{path.name}"
+        for path in (lib_dir / "parts").glob("*.py")
+        for node in ast.parse(path.read_text(encoding="utf-8")).body
+        if isinstance(node, ast.ClassDef) and node.name in names
+    }
+
+
 def library_files(*, design: Path, lib_dir: Path, library: dict) -> set[str]:
     """Every part and block file the design's top block and block replacements need."""
     replace = dict(library.get("replace", {}))
@@ -92,8 +103,9 @@ def link_design(*, design: Path, lib_dir: Path) -> tuple[int, int, int]:
         for name in base_files(design=design, lib_dir=lib_dir)
     }
     fresh = sum(set_link(link=link, target=target) for link, target in links.items())
-    library = _load_raw(design_path=design)["library"]
-    files = library_files(design=design, lib_dir=lib_dir, library=library)
+    data = _load_raw(design_path=design)
+    files = library_files(design=design, lib_dir=lib_dir, library=data["library"])
+    files |= swapped_parts(lib_dir=lib_dir, assembly=data.get("assembly", {}))
     more = {here / name: lib_dir / name for name in files}
     fresh += sum(set_link(link=link, target=target) for link, target in more.items())
     links |= more
@@ -108,6 +120,17 @@ def link_design(*, design: Path, lib_dir: Path) -> tuple[int, int, int]:
     return (len(links), fresh, len(stale))
 
 
+def unused_blocks(*, src_dir: Path) -> list[str]:
+    """The library blocks that no design uses. The links have to be up to date."""
+    used = {
+        p.name
+        for design in src_dir.glob("*/board.py")
+        for p in design.parent.glob("blocks/*.py")
+    }
+    blocks = {p.name for p in (src_dir / "library" / "blocks").glob("*.py")}
+    return sorted(name[:-3] for name in blocks - used - {"__init__.py"})
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--src-dir", type=Path, default=Path("src"))
@@ -118,6 +141,8 @@ def main() -> None:
             f"SUCCESS: {design.parent}: {total} library files, {fresh} links set, {stale} removed",
             flush=True,
         )
+    unused = ", ".join(unused_blocks(src_dir=ns.src_dir))
+    print(f"Blocks no design uses: {unused or 'none'}", flush=True)
 
 
 if __name__ == "__main__":
