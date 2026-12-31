@@ -39,6 +39,7 @@
 //   1040 DAB frequency  1044 size  1048 distance  104C DAB byte, takes it: valid[31] FIC[10] first[9] last[8]
 //   1050 tags of filter sums and taps  1054 DVB-T distance  1058 stretch[2:1] tps_neg[0]
 //   DVB-T2:  1060 first sample behind P1  1064 1068 its size, re, im. STATUS bit 3: search is over
+//     106C place in the frame of the symbol row[27:16] and of the last symbol[11:0]
 //   1100 + 80 * band + 8 * sum: sums of the band, low word first, see beamformer
 //   1200 + 10 * antenna: antenna times clean signal re low, high, im low, high; then the power of the clean signal
 // Pages 2, 3: DVB-T guard sums, 10 per bin like 1200. Page 4: DAB guard sums. Page 5: filter sums, address sig[11] lag[10:4].
@@ -212,6 +213,7 @@ module broadcast_core #(
     wire signed [17:0] v_cre, v_cim;
     wire [31:0] v_s, v_r, v_count, v_phase, v_slope;
     wire [15:0] v_rtag, v_stag;
+    wire [11:0] v_rno, v_sno;
     wire [35:0] v_rdata;
     wire [1:0] v_str;
     wire [39:0] v_dist;
@@ -233,8 +235,8 @@ module broadcast_core #(
                 .prbs_low(t2_p[26:16]), .amp_sp(set[7'h6E][17:0]), .amp_cp(set[7'h6F][17:0]), .dc_zero(dvb[5]), .track_clock(dvb[6]),
                 .in_valid(b_vld[0]), .in_re(b_s[0][31:16]), .in_im(b_s[0][15:0]), .out_valid(v_vld), .s(v_s), .r(v_r), .cell_valid(v_cell),
                 .cell_low(v_low), .cell_re(v_cre), .cell_im(v_cim), .row_first(t2_row[6:0]), .row_auto(dvb[7]), .row_done(go[6]),
-                .row_valid(v_row), .row_tag(v_rtag), .row_adr(row_at), .row_data(v_rdata), .sym_valid(v_sym), .sym_parity(v_odd),
-                .sym_tag(v_stag), .sym_phase(v_phase), .sym_slope(v_slope), .sym_stretch(v_str), .sym_distance(v_dist), .mer_err_pwr(v_epwr),
+                .row_valid(v_row), .row_tag(v_rtag), .row_no(v_rno), .row_adr(row_at), .row_data(v_rdata), .sym_valid(v_sym), .sym_parity(v_odd),
+                .sym_tag(v_stag), .sym_no(v_sno), .sym_phase(v_phase), .sym_slope(v_slope), .sym_stretch(v_str), .sym_distance(v_dist), .mer_err_pwr(v_epwr),
                 .mer_ref_pwr(v_cpwr), .p1_go(go[5]), .p1_span(set[7'h73]), .p1_done(v_gdone), .p1_place(v_place), .p1_re(v_pre),
                 .p1_im(v_pim), .lost(v_lost), .ovf(v_ovf), .ext_we(ext_we), .ext_waddr(ext_waddr), .ext_wdata(ext_wdata), .ext_re(ext_re),
                 .ext_raddr(ext_raddr), .ext_rdata(ext_rdata)
@@ -242,7 +244,7 @@ module broadcast_core #(
             assign v_neg = 1'b0;
             assign {v_gre, v_gim} = 96'd0;
         end else if (HAS[1]) begin : g_dvbt
-            assign {v_place, v_pre, v_pim} = 96'd0;
+            assign {v_place, v_pre, v_pim, v_rno, v_sno} = 120'd0;
             dvbt_ref #(
                 .LOG2_N(LOG2_N), .UP(OF_UP), .DOWN(OF_DOWN), .N_TAPS(OF_TAPS), .PAR(OF_PAR), .LAG(LAG), .SYM_LEN(SYM_LEN), .BIN(BIN), .EXT_MEM(EXT_MEM)
             ) u_dvbt (
@@ -261,7 +263,7 @@ module broadcast_core #(
         end else begin : g_no_dvbt
             assign {v_vld, v_cell, v_low, v_run, v_gdone, v_row, v_sym, v_odd, v_neg, v_lost, v_ovf, v_err, ext_we, ext_re} = 14'd0;
             assign {v_cre, v_cim, v_s, v_r, v_count, v_phase, v_slope, v_rtag, v_stag, v_rdata, v_str, v_dist} = 0;
-            assign {v_epwr, v_cpwr, v_gre, v_gim, v_place, v_pre, v_pim, ext_waddr, ext_raddr, ext_wdata} = 0;
+            assign {v_epwr, v_cpwr, v_gre, v_gim, v_place, v_pre, v_pim, v_rno, v_sno, ext_waddr, ext_raddr, ext_wdata} = 0;
         end
     endgenerate
     wire ts_lock, ts_vld, ts_first, ts_bad, ts_lost;
@@ -516,6 +518,7 @@ module broadcast_core #(
                 5'h18: page1 <= v_place;
                 5'h19: page1 <= v_pre;
                 5'h1A: page1 <= v_pim;
+                5'h1B: page1 <= {4'd0, v_rno, 4'd0, v_sno};
                 default: page1 <= 32'd0;
             endcase
         if (rd_q[2])

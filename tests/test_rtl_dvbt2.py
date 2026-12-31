@@ -3,6 +3,7 @@
 import shutil
 from pathlib import Path
 
+import dvbt2_setup
 import numpy as np
 import pytest
 from rtl_bench import drive, run_text
@@ -285,7 +286,7 @@ DELAY = (2 * SYM + 2048) * 35 // 32
 def two_frames() -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
     """P1 and symbols of 1024, twice, at 10 MS/s; then the sequence of the frame, the kind table, the pilot sequence in the middle."""
     rng = np.random.default_rng(8)
-    pn = rng.integers(0, 2, FRAME)
+    pn = dvbt2_setup.frame_bits(count=FRAME).astype(int)
     cells, kind, mid = t2_cells(rng=rng, pn=pn)
     bins = np.zeros((FRAME, N), complex)
     bins[:, np.arange(-HALF, HALF + 1)] = cells
@@ -366,7 +367,7 @@ def test_dvbt2_from_10_ms_to_the_clean_signal(tmp_path: Path) -> None:
 @pytest.mark.slow
 def test_dvbt2_through_the_registers(tmp_path: Path) -> None:
     rng = np.random.default_rng(10)
-    air, pn, kind, mid = two_frames()
+    air, _, kind, mid = two_frames()
     amp = np.array([1.0, 0.7 * np.exp(1.1j), 0.5 * np.exp(-0.4j)])
     # to 50 MS/s, 10 MHz up, 14 bits
     spec = np.fft.fft(air)
@@ -381,33 +382,36 @@ def test_dvbt2_through_the_registers(tmp_path: Path) -> None:
     flat = 13273 * 2**14 / (64 * CORDIC**2 * A_OUT * 4 * level) / droop.real * 2**17
     bus = Bus()
     tune(bus=bus, band=0, period=5, cycles=1)
-    bus.table(address=0xC0, words=[int(c) for c in low_pass(up=32, down=35, count=895)])
-    bus.table(address=0xC4, words=[int(c) for c in low_pass(up=35, down=32, count=895)])
-    for address, values in ((0xC8, twiddles(log2_n=10)), (0xCC, flat + 0j)):
-        bus.put(address=0x10, value=0)
-        for v in values:
-            bus.put(address=0x20, value=round(v.real))
-            bus.put(address=address, value=round(v.imag))
-    bus.table(address=0x1C0, words=kind.tolist())
-    bus.table(address=0x1C4, words=[int(pn @ (1 << np.arange(FRAME)))])
-    for address, value in {
-        0xD0: 15 << 18 | 32768,
-        0xD4: 15 << 18 | 32768,
-        0xE0: 3 | 1 << 4 | 1 << 7,
-        0xDC: BEGIN,
-        0x1A0: FRAME | 1 << 12 | 32 << 16 | 1 << 23,
-        0x1A4: 2048 | DX << 16 | DY << 24,
-        0x1A8: HALF,
-        0x1AC: round(2**26 / HALF),
-        0x1B4: mid | 0x7FF << 16,
-        0x1B8: 17697,
-        0x1BC: 35395,
-        0x1C8: DELAY,
-        0x1CC: 5000,
-        0x18: 4,
-        0x14: 0b100101,
-        0x1C: 1 << 4 | 1 << 5,
-    }.items():
+    # a small signal set up with the program for the real ones
+    sig = dvbt2_setup.Signal(
+        log2_n=10,
+        half=HALF,
+        k_ext=0,
+        prbs_skip=0,
+        guard=32,
+        dx=DX,
+        dy=DY,
+        size_p2=np.sqrt(31) / 5,
+        size_scattered=4 / 3,
+        size_continual=8 / 3,
+        continual=tuple(np.flatnonzero(kind & 1).tolist()),
+        reserved=tuple(np.flatnonzero(kind & 2).tolist()),
+        closing=True,
+        qam=3,
+        frame_len=FRAME,
+    )
+    assert sig.delay == DELAY
+    assert (0x1B4, mid | 0x7FF << 16) in dvbt2_setup.settings(sig=sig)
+    writes = [
+        *dvbt2_setup.tables(sig=sig),
+        *dvbt2_setup.two_values(address=0xCC, z=flat + 0j),
+        *dvbt2_setup.settings(sig=sig),
+        (0xDC, BEGIN),
+        (0x18, 4),
+        (0x14, 0b100101),
+        (0x1C, 1 << 4 | 1 << 5),
+    ]
+    for address, value in writes:
         bus.put(address=address, value=value)
     # antennas against the clean signal, for samples of the second symbol
     begin = BEGIN * 35 // 32
@@ -417,6 +421,8 @@ def test_dvbt2_through_the_registers(tmp_path: Path) -> None:
     bus.get(address=0x08)
     bus.get(address=0x1000)
     bus.get(address=0x1060)
+    bus.get(address=0x106C)
+    bus.get(address=0x100C)
     bus.get(address=0x1200, count=16)
     params = {"HAS": 0b11000010, "T2": 1, "LOG2_N": 10}
     got = bus.run(tmp=tmp_path, params=params, adc=np.rint(adc).astype(int))
@@ -424,7 +430,10 @@ def test_dvbt2_through_the_registers(tmp_path: Path) -> None:
     assert got[1] >> 3 & 1 == 1
     assert abs(got[2] - BEGIN) <= 1
     # the sums reach into the closing symbol, which is as received
-    w = wide(got[3:])
+    # row of the first symbol, and the place of the last one by its number
+    assert got[3] >> 16 == got[4] >> 16 == 0
+    assert got[3] & 0xFFFF == (got[4] & 0xFFFF) % FRAME
+    w = wide(got[5:])
     ratio = (w[0::2] + 1j * w[1::2])[:3]
     assert abs(ratio / ratio[0] - amp).max() < 0.01
     s, r = pairs(recorded(tmp=tmp_path)).reshape(-1, 2).T[:, DELAY:]

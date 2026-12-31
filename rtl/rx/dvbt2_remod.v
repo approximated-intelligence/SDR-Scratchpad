@@ -15,7 +15,7 @@
 // listed in the standard. pn table: 16 bits of the frame
 // sequence per word, the first one in bit 0.
 // cell_valid: cell before the decision, 21859 = 1; first the carriers from the middle up, then with cell_low those below it.
-// sym_valid ends the symbol, sym_parity is its number modulo 2. row: the scattered pilots of one symbol, or with row_auto = 0 the carriers
+// sym_valid ends the symbol, sym_parity is its number modulo 2, sym_no its place in the frame, like row_no for the row. row: the scattered pilots of one symbol, or with row_auto = 0 the carriers
 // with remainder row_first of dx*dy, for the processor. Of symbols that are not decided: every 12th carrier (dx = 24: every 24th).
 // A symbol takes 2 passes of N + 100 clocks and 2 transforms: 91000 clocks for N = 16384, 198000 for 32768. The shortest symbol of
 // 16384 has 289000 clocks of 160 MHz, that of 32768 578000. Smaller ones are for the test bench.
@@ -70,6 +70,7 @@ module dvbt2_remod #
   input wire row_done,
   output reg row_valid,
   output reg [TAG_W-1:0] row_tag,
+  output reg [11:0] row_no,
   input wire [RW-1:0] row_adr,
   output wire [35:0] row_data,
   output reg sym_valid,
@@ -1005,6 +1006,7 @@ module dvbt2_remod #
             if(row_on) begin
               row_valid <= 1'b1;
               row_tag <= q;
+              row_no <= l_q;
             end
             row_on <= 1'b0;
           end
